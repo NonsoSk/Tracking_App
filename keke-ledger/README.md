@@ -14,10 +14,11 @@ A phone app for keke (tricycle) owners and the people who remit to them.
   keke, and when the keke will have paid for itself.
 
 It installs from the browser like a normal app, can be published on Google
-Play, works on cheap Android phones and opens without internet.
+Play and the App Store, works on cheap Android phones and opens without internet.
 
-**Start here:** [docs/LAUNCH.md](docs/LAUNCH.md) walks through going online,
-the Play Store and opening it to other owners.
+**Start here:** [docs/LAUNCH.md](docs/LAUNCH.md) walks through going online, a
+pilot with a few businesses, Google Play, the App Store and opening it to other
+owners.
 [docs/BANK_CONNECTION.md](docs/BANK_CONNECTION.md) covers confirming payments
 automatically from the bank side, and what the rules allow.
 

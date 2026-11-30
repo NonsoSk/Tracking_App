@@ -96,3 +96,79 @@ Before submitting, sign in with that account and add a few sample payments and e
 ## Content rating
 
 Answer the questionnaire as a business/utility app: no violence, no user-to-user chat in the app, no gambling. It normally rates **Everyone** / **3+**. Set the **target audience** to 18 and over.
+
+---
+
+# App Store (Apple)
+
+Paste these into App Store Connect. Apple rejects listings that mention other platforms, so
+the iPhone description differs from the Play one in two lines.
+
+| Field | Text | Limit |
+|---|---|---|
+| Name | `Keke Ledger` | 30 |
+| Subtitle | `Remittance book for keke` | 30 |
+| Keywords | `tricycle,remittance,okada,minibus,transport,owner,manager,receipt,expenses,payback,profit,weekly` | 100 |
+| Promotional text | `Your manager records each weekly remittance with its receipt in one tap. It reaches you on WhatsApp, you confirm it, and you see when your keke has paid for itself.` | 170 |
+| Primary category | Business | |
+| Secondary category | Finance | |
+| Support URL | your web address, or a support page on it | |
+| Privacy policy URL | `https://your-address/privacy.html` | |
+| Copyright | `2026 [your company name]` | |
+
+Words in the name are already searched, so the keywords leave out "keke" and "ledger".
+
+## Description
+
+Use the Play Store full description above, with these two changes:
+
+- replace `• App PIN and fingerprint unlock, and two-step sign-in for owners` with
+  `• App PIN and Face ID unlock, and two-step sign-in for owners`
+- replace `• Works on cheap Android phones and without internet; it sends when the signal comes back` with
+  `• Works without internet; it sends when the signal comes back`
+
+## App Privacy
+
+**Do you or your third-party partners collect data from this app?** Yes.
+
+| Data type | Used for | Linked to the user | Used for tracking |
+|---|---|---|---|
+| Contact Info → Name | App Functionality | Yes | No |
+| Contact Info → Email Address | App Functionality | Yes | No |
+| Contact Info → Phone Number | App Functionality | Yes | No |
+| Financial Info → Other Financial Info | App Functionality | Yes | No |
+| User Content → Photos or Videos | App Functionality | Yes | No |
+| Identifiers → User ID | App Functionality | Yes | No |
+
+Not collected: location, contacts, browsing or search history, usage data, diagnostics,
+purchases. The app has no ads, no analytics and no tracking.
+
+## Age rating
+
+Answer **None** or **No** to every question. The app has no user-to-user chat, no web
+browsing and no gambling. It rates **4+**.
+
+## App Review Information
+
+- **Sign-in required:** yes. Give the test owner email and password. Leave two-step sign-in
+  off on that account.
+- **Notes:**
+
+```
+Keke Ledger is a record book for keke (tricycle) owners and the managers who pay them a
+weekly remittance. It records payments and receipts; it does not move money.
+
+Sign in with the account above as the owner. To see the manager's side: Settings → People
+who remit → choose a manager → Make an invite link, and open that link on a second device.
+The manager records a payment with a receipt photo and shares it through the share sheet.
+```
+
+## Screenshots
+
+Apple needs iPhone screenshots at 1320×2868 (6.9-inch display). They're made when the iPhone
+build is ready. The Play Store screenshots are a different shape and won't be accepted.
+
+## Export compliance
+
+The app uses only standard encryption (HTTPS), so it's exempt. The iPhone build declares
+this, so App Store Connect won't ask each time.
