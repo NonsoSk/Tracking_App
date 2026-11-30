@@ -1,0 +1,135 @@
+/** A calendar date with no time, written YYYY-MM-DD. */
+export type ISODate = string;
+
+export type Role = 'owner' | 'manager';
+
+export interface Business {
+  id: string;
+  name: string;
+  /** Where remittances are sent, shown to the manager, e.g. "OPay · 0812 *** 4567". */
+  payoutLabel: string;
+  createdAt: string;
+}
+
+export interface Member {
+  id: string;
+  businessId: string;
+  name: string;
+  phone: string | null;
+  role: Role;
+}
+
+/** The weekly amount from a given week onwards. */
+export interface RateChange {
+  from: ISODate;
+  amount: number;
+}
+
+export interface Vehicle {
+  id: string;
+  businessId: string;
+  name: string;
+  plate: string | null;
+  /** The first remittance day. Every later due date falls 7 days apart. */
+  firstDueDate: ISODate;
+  /** Weekly amount history, oldest first. */
+  rates: RateChange[];
+  /** Days after the due date before an unpaid week counts as missed. */
+  graceDays: number;
+  /** Everything spent to get the keke on the road (purchase, papers, etc.). */
+  purchaseCost: number;
+  managerId: string | null;
+  archived: boolean;
+  createdAt: string;
+}
+
+export type PaymentStatus = 'pending' | 'confirmed' | 'rejected';
+export type PaymentMethod = 'opay' | 'transfer' | 'cash' | 'other';
+/** app: the manager tapped "I've sent it". owner: the owner entered it. auto: a bank or wallet notification. */
+export type PaymentSource = 'app' | 'owner' | 'auto';
+
+export interface Payment {
+  id: string;
+  businessId: string;
+  vehicleId: string;
+  /** The due date of the week this payment is for. */
+  weekDue: ISODate;
+  amount: number;
+  paidOn: ISODate;
+  method: PaymentMethod;
+  note: string | null;
+  receipt: string | null;
+  status: PaymentStatus;
+  recordedBy: string;
+  source: PaymentSource;
+  /** Bank or wallet reference, used to avoid recording one transfer twice. */
+  reference: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+}
+
+export type ExpenseCategory =
+  | 'repair'
+  | 'tyres'
+  | 'service'
+  | 'papers'
+  | 'levy'
+  | 'insurance'
+  | 'other';
+
+export type ExpenseStatus = 'approved' | 'pending' | 'rejected';
+
+export interface Expense {
+  id: string;
+  businessId: string;
+  vehicleId: string;
+  category: ExpenseCategory;
+  amount: number;
+  spentOn: ISODate;
+  note: string | null;
+  receipt: string | null;
+  status: ExpenseStatus;
+  recordedBy: string;
+  /**
+   * When the manager paid this out of a week's remittance, the due date of
+   * that week. Once approved it counts towards that week's amount.
+   */
+  deductedFromWeek: ISODate | null;
+  createdAt: string;
+}
+
+/** A week the owner has excused, for example while the keke was off the road. */
+export interface Waiver {
+  id: string;
+  businessId: string;
+  vehicleId: string;
+  weekDue: ISODate;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface Snapshot {
+  business: Business;
+  members: Member[];
+  vehicles: Vehicle[];
+  payments: Payment[];
+  expenses: Expense[];
+  waivers: Waiver[];
+}
+
+export type NewPayment = Pick<
+  Payment,
+  'vehicleId' | 'weekDue' | 'amount' | 'paidOn' | 'method' | 'note' | 'receipt'
+> &
+  Partial<Pick<Payment, 'status' | 'source' | 'reference'>>;
+
+export type NewExpense = Pick<
+  Expense,
+  'vehicleId' | 'category' | 'amount' | 'spentOn' | 'note' | 'receipt' | 'deductedFromWeek'
+> &
+  Partial<Pick<Expense, 'status'>>;
+
+export type NewVehicle = Pick<
+  Vehicle,
+  'name' | 'plate' | 'firstDueDate' | 'rates' | 'graceDays' | 'purchaseCost' | 'managerId'
+>;

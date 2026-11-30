@@ -1,0 +1,29 @@
+name: Keke Ledger
+
+on:
+  push:
+    paths: [keke-ledger/**, .github/workflows/keke-ledger.yml]
+  pull_request:
+    paths: [keke-ledger/**, .github/workflows/keke-ledger.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: keke-ledger
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: keke-ledger/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Database access rules
+        run: supabase/tests/run.sh
