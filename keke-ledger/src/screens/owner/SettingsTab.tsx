@@ -1,28 +1,33 @@
-import { Copy, Download, LogOut, MessageCircle, Plus, Trash2, UserRound } from 'lucide-react';
+import { CalendarPlus, Copy, Download, History, LogOut, MessageCircle, Plus, ShieldOff, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { APP_NAME, IS_PREVIEW_BUILD } from '../../config';
 import { useReady } from '../../data/AppContext';
 import { useLedgers } from '../../data/hooks';
 import { formatLong, formatShort, nextWeekday, WEEKDAYS, weekday } from '../../domain/dates';
-import { rateFor } from '../../domain/ledger';
+import { catchUpWeeks, rateFor } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { ISODate, Member, Snapshot, Vehicle } from '../../domain/types';
 import { AmountInput } from '../../ui/AmountInput';
-import { whatsappLink } from '../../ui/bits';
+import { whatsappLink } from '../../ui/share';
 import { KekeLogo } from '../../ui/KekeMark';
 import { Sheet } from '../../ui/Sheet';
 import { TopBar } from '../TopBar';
+import { HistorySheet } from './HistorySheet';
 
-export function SettingsTab() {
-  const { snapshot, run, demo, cloud, reload, me } = useReady();
+export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
+  const { snapshot, run, demo, cloud, reload, me, backend } = useReady();
   const ledgers = useLedgers();
   const [name, setName] = useState(snapshot.business.name);
   const [payout, setPayout] = useState(snapshot.business.payoutLabel);
+  const [phone, setPhone] = useState(me.phone ?? '');
   const [vehicle, setVehicle] = useState<Vehicle | 'new' | null>(null);
   const [member, setMember] = useState<Member | 'new' | null>(null);
-  const [erasing, setErasing] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
   const managers = snapshot.members.filter((m) => m.role === 'manager');
-  const dirty = name !== snapshot.business.name || payout !== snapshot.business.payoutLabel;
+  const dirty = name !== snapshot.business.name || payout !== snapshot.business.payoutLabel || phone !== (me.phone ?? '');
+  const pastWeeks = ledgers.reduce((s, l) => s + catchUpWeeks(l).length, 0);
 
   return (
     <>
@@ -35,6 +40,19 @@ export function SettingsTab() {
           <div className="field">
             <label htmlFor="biz-name">Business name</label>
             <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+          </div>
+          <div className="field">
+            <label htmlFor="biz-phone">Your WhatsApp number</label>
+            <input
+              id="biz-phone"
+              className="input"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="0812 000 0000"
+              maxLength={20}
+            />
+            <span className="hint">Receipts from your manager come here.</span>
           </div>
           <div className="field">
             <label htmlFor="biz-payout">Where the money is sent</label>
@@ -51,7 +69,12 @@ export function SettingsTab() {
           {dirty && (
             <button
               className="btn btn-dark"
-              onClick={() => run((b) => b.updateBusiness(snapshot.business.id, { name: name.trim() || snapshot.business.name, payoutLabel: payout.trim() }), 'Saved')}
+              onClick={() =>
+                run(async (b) => {
+                  await b.updateBusiness(snapshot.business.id, { name: name.trim() || snapshot.business.name, payoutLabel: payout.trim() });
+                  if (phone !== (me.phone ?? '')) await b.updateMember(me.id, { phone: phone.trim() || null });
+                }, 'Saved')
+              }
             >
               Save
             </button>
@@ -77,8 +100,7 @@ export function SettingsTab() {
                     {v.plate ? <span className="muted small"> · {v.plate}</span> : null}
                   </div>
                   <div className="sub">
-                    {naira(rateFor(v, '9999-12-31'))} every{' '}
-                    {WEEKDAYS[weekday(v.firstDueDate)]} · cost {naira(v.purchaseCost)}
+                    {naira(rateFor(v, '9999-12-31'))} every {WEEKDAYS[weekday(v.firstDueDate)]} · cost {naira(v.purchaseCost)}
                   </div>
                 </div>
               </button>
@@ -107,6 +129,7 @@ export function SettingsTab() {
                     {snapshot.vehicles.filter((v) => v.managerId === m.id && !v.archived).map((v) => v.name).join(', ') || 'No keke'}
                   </div>
                 </div>
+                {cloud && <span className={`pill ${m.connected ? 'paid' : ''}`}>{m.connected ? 'On the app' : 'Not joined'}</span>}
               </button>
             ))}
           </div>
@@ -114,59 +137,117 @@ export function SettingsTab() {
 
         <section className="card">
           <div className="card-head">
-            <h2>Your records</h2>
+            <h2>Records</h2>
           </div>
+          <button className="list-item" onClick={onCatchUp}>
+            <div className="icon-badge keke">
+              <CalendarPlus />
+            </div>
+            <div className="grow">
+              <div className="title">Add past weeks</div>
+              <div className="sub">{pastWeeks ? `${pastWeeks} past week${pastWeeks === 1 ? '' : 's'} with no record` : 'For weeks before you used the app'}</div>
+            </div>
+          </button>
+          <button className="list-item" onClick={() => setHistoryOpen(true)}>
+            <div className="icon-badge">
+              <History />
+            </div>
+            <div className="grow">
+              <div className="title">History of changes</div>
+              <div className="sub">Who added, confirmed, changed or deleted what</div>
+            </div>
+          </button>
           {!IS_PREVIEW_BUILD && (
-            <button className="btn btn-soft" onClick={() => exportCsv(snapshot)}>
-              <Download /> Download as a spreadsheet (CSV)
+            <button className="list-item" onClick={() => exportCsv(snapshot)}>
+              <div className="icon-badge">
+                <Download />
+              </div>
+              <div className="grow">
+                <div className="title">Download a copy</div>
+                <div className="sub">Every payment and expense as a spreadsheet (CSV)</div>
+              </div>
             </button>
           )}
           {demo && (
-            <>
-              <p className="small muted">
-                This version keeps your records on this phone only. To let your manager use their own phone, put {APP_NAME} online (see the setup guide).
-              </p>
-              {!erasing ? (
-                <button className="btn btn-ghost" onClick={() => setErasing(true)}>
-                  <Trash2 /> Erase everything on this phone
-                </button>
-              ) : (
-                <div className="card flat">
-                  <p>
-                    <b>Erase all records?</b> This can’t be undone.
-                  </p>
-                  <div className="btn-row">
-                    <button className="btn btn-soft" onClick={() => setErasing(false)}>
-                      Keep them
-                    </button>
-                    <button
-                      className="btn btn-danger"
-                      onClick={async () => {
-                        demo.reset();
-                        await reload();
-                      }}
-                    >
-                      Erase
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
+            <p className="small muted">
+              This version keeps your records on this phone only. To let your manager use their own phone, put {APP_NAME} online (see the setup guide).
+            </p>
           )}
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <h2>Account</h2>
+          </div>
           {cloud && (
-            <button className="btn btn-ghost" onClick={async () => { await cloud.signOut(); await reload(); }}>
-              <LogOut /> Sign out
+            <button className="list-item" onClick={async () => { await cloud.signOut(); await reload(); }}>
+              <div className="icon-badge">
+                <LogOut />
+              </div>
+              <div className="grow">
+                <div className="title">Sign out</div>
+                <div className="sub">Your records stay safe online</div>
+              </div>
             </button>
+          )}
+          {!closing ? (
+            <button className="list-item" onClick={() => setClosing(true)}>
+              <div className="icon-badge bad">
+                <Trash2 />
+              </div>
+              <div className="grow">
+                <div className="title" style={{ color: 'var(--bad)' }}>
+                  {demo ? 'Erase everything on this phone' : 'Delete my account'}
+                </div>
+                <div className="sub">Removes the business, its records and receipt photos</div>
+              </div>
+            </button>
+          ) : (
+            <div className="card flat danger">
+              <p>
+                <b>This deletes {snapshot.business.name} and every record in it, for you and your managers.</b> It can’t be undone. Download a copy first if you
+                want to keep one.
+              </p>
+              <div className="field">
+                <label htmlFor="confirm-delete">Type DELETE to confirm</label>
+                <input id="confirm-delete" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />
+              </div>
+              <div className="btn-row">
+                <button className="btn btn-soft" onClick={() => { setClosing(false); setConfirmText(''); }}>
+                  Keep my account
+                </button>
+                <button
+                  className="btn btn-danger"
+                  disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
+                  onClick={() => run(async () => { await backend.deleteAccount(snapshot.business.id); })}
+                >
+                  <Trash2 /> Delete everything
+                </button>
+              </div>
+            </div>
           )}
         </section>
 
         <p className="small muted" style={{ textAlign: 'center', padding: '4px 0 12px' }}>
           {APP_NAME} · signed in as {me.name} (owner)
+          {!IS_PREVIEW_BUILD && (
+            <>
+              <br />
+              <a href="./privacy.html" target="_blank" rel="noreferrer">
+                Privacy
+              </a>{' '}
+              ·{' '}
+              <a href="./terms.html" target="_blank" rel="noreferrer">
+                Terms
+              </a>
+            </>
+          )}
         </p>
       </div>
 
       {vehicle && <VehicleSheet vehicle={vehicle === 'new' ? null : vehicle} managers={managers} onClose={() => setVehicle(null)} />}
       {member && <MemberSheet member={member === 'new' ? null : member} onClose={() => setMember(null)} />}
+      {historyOpen && <HistorySheet onClose={() => setHistoryOpen(false)} />}
     </>
   );
 }
@@ -283,6 +364,7 @@ function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null;
 
 function MemberSheet({ member, onClose }: { member: Member | null; onClose: () => void }) {
   const { run, snapshot, backend, demo, toast } = useReady();
+  const [revoking, setRevoking] = useState(false);
   const [name, setName] = useState(member?.name ?? '');
   const [phone, setPhone] = useState(member?.phone ?? '');
   const [link, setLink] = useState<string | null>(null);
@@ -362,11 +444,41 @@ function MemberSheet({ member, onClose }: { member: Member | null; onClose: () =
             </>
           ) : (
             <>
-              <p className="small muted">They open a link once. No password, no email.</p>
+              <p className="small muted">
+                {member.connected
+                  ? `${member.name} is on the app. Make a new link only if they changed phone.`
+                  : 'They open a link once. No password, no email.'}
+              </p>
               <button className="btn btn-dark" onClick={makeLink} disabled={making}>
-                <MessageCircle /> {making ? 'Making link…' : 'Make an invite link'}
+                <MessageCircle /> {making ? 'Making link…' : member.connected ? 'Make a new link' : 'Make an invite link'}
               </button>
             </>
+          )}
+        </div>
+      )}
+      {member && !demo && member.connected && (
+        <div className="card flat">
+          <b>Lost or stolen phone?</b>
+          <p className="small muted">Signs {member.name}’s phone out straight away. Send them a new link when they have a phone again.</p>
+          {!revoking ? (
+            <button className="btn btn-danger" onClick={() => setRevoking(true)}>
+              <ShieldOff /> Sign out {member.name}’s phone
+            </button>
+          ) : (
+            <div className="btn-row">
+              <button className="btn btn-soft" onClick={() => setRevoking(false)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={async () => {
+                  const ok = await run((b) => b.revokeAccess(member.id), `${member.name}’s phone is signed out`);
+                  if (ok) onClose();
+                }}
+              >
+                Yes, sign it out
+              </button>
+            </div>
           )}
         </div>
       )}

@@ -7,7 +7,7 @@ import type { VehicleLedger, Week } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { Expense, Payment } from '../../domain/types';
 import { CATEGORIES, Money, StatusPill } from '../../ui/bits';
-import { ReceiptImage } from '../../ui/Receipt';
+import { ReceiptThumb } from '../../ui/Receipt';
 import { Sheet } from '../../ui/Sheet';
 import { ExpenseSheet } from '../ExpenseSheet';
 import { PaymentSheet } from '../PaymentSheet';
@@ -22,7 +22,6 @@ export function WeekSheet({ ledger, week: initial, onClose }: { ledger: VehicleL
   const [expense, setExpense] = useState<Expense | null>(null);
   const [excusing, setExcusing] = useState(false);
   const [reason, setReason] = useState('');
-  const [showReceipt, setShowReceipt] = useState<string | null>(null);
   const v = ledger.vehicle;
 
   const confirm = (p: Payment) =>
@@ -92,7 +91,11 @@ export function WeekSheet({ ledger, week: initial, onClose }: { ledger: VehicleL
           {week.payments.length === 0 && <p className="muted small">Nothing recorded for this week.</p>}
           {week.payments.map((p) => (
             <div key={p.id} className="list-item" style={{ flexWrap: 'wrap' }}>
-              <div className={`icon-badge ${p.status === 'confirmed' ? 'good' : 'wait'}`}>{p.status === 'confirmed' ? <Check /> : <Receipt />}</div>
+              {p.receipt ? (
+                <ReceiptThumb refValue={p.receipt} size={48} />
+              ) : (
+                <div className={`icon-badge ${p.status === 'confirmed' ? 'good' : 'wait'}`}>{p.status === 'confirmed' ? <Check /> : <Receipt />}</div>
+              )}
               <div className="grow">
                 <div className="title">
                   <Money value={p.amount} /> {p.method === 'cash' ? 'cash' : p.method === 'opay' ? 'to OPay' : ''}
@@ -100,17 +103,12 @@ export function WeekSheet({ ledger, week: initial, onClose }: { ledger: VehicleL
                 <div className="sub">
                   {p.status === 'confirmed' ? 'Confirmed' : `${nameOf(p.recordedBy)} says sent`} · {formatShort(p.paidOn)}
                   {p.note ? ` · ${p.note}` : ''}
+                  {p.source === 'app' && (p.sharedAt ? ' · sent on WhatsApp' : ' · not sent on WhatsApp')}
                 </div>
               </div>
               <button className="icon-btn" aria-label="Edit payment" onClick={() => setEditing(p)}>
                 <Pencil size={18} />
               </button>
-              {p.receipt && (
-                <button className="link-btn small" onClick={() => setShowReceipt(showReceipt === p.receipt ? null : p.receipt)}>
-                  {showReceipt === p.receipt ? 'Hide receipt' : 'See receipt'}
-                </button>
-              )}
-              {showReceipt === p.receipt && p.receipt && <ReceiptImage refValue={p.receipt} />}
               {p.status === 'pending' && (
                 <div className="btn-row" style={{ width: '100%' }}>
                   <button className="btn btn-sm btn-danger" onClick={() => reject(p)}>

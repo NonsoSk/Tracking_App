@@ -108,7 +108,7 @@ export function Welcome() {
 
 function SignIn({ onBack }: { onBack: () => void }) {
   const { cloud, reload } = useApp();
-  const [mode, setMode] = useState<'in' | 'up'>('up');
+  const [mode, setMode] = useState<'in' | 'up' | 'reset'>('up');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -121,6 +121,11 @@ function SignIn({ onBack }: { onBack: () => void }) {
     setError('');
     setBusy(true);
     try {
+      if (mode === 'reset') {
+        await cloud.requestPasswordReset(email.trim());
+        setNote(`If ${email.trim()} has an account, a link to set a new password is on its way. Check your email.`);
+        return;
+      }
       if (mode === 'up') {
         const r = await cloud.signUp(email.trim(), password);
         if (r === 'confirm-email') {
@@ -147,7 +152,7 @@ function SignIn({ onBack }: { onBack: () => void }) {
         </button>
         <div className="topbar-title">
           <div className="eyebrow">{APP_NAME}</div>
-          <h1>{mode === 'up' ? 'Create your account' : 'Welcome back'}</h1>
+          <h1>{mode === 'up' ? 'Create your account' : mode === 'in' ? 'Welcome back' : 'Forgot your password?'}</h1>
         </div>
       </header>
       <form className="screen" onSubmit={submit}>
@@ -156,6 +161,7 @@ function SignIn({ onBack }: { onBack: () => void }) {
             <label htmlFor="email">Email</label>
             <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
+          {mode !== 'reset' && (
           <div className="field">
             <label htmlFor="password">Password</label>
             <input
@@ -170,15 +176,32 @@ function SignIn({ onBack }: { onBack: () => void }) {
             />
             {mode === 'up' && <span className="hint">At least 8 characters.</span>}
           </div>
+          )}
         </div>
         {note && <p style={{ color: 'var(--good)', fontWeight: 600 }}>{note}</p>}
         {error && <p className="form-error">{error}</p>}
         <button className="btn btn-primary btn-block" style={{ minHeight: 56 }} disabled={busy}>
-          {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : 'Sign in'}
+          {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : 'Email me a reset link'}
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => setMode(mode === 'up' ? 'in' : 'up')}>
+        <button type="button" className="btn btn-ghost" onClick={() => { setMode(mode === 'up' ? 'in' : 'up'); setNote(''); setError(''); }}>
           {mode === 'up' ? 'I already have an account' : 'Create a new account'}
         </button>
+        {mode === 'in' && (
+          <button type="button" className="btn btn-ghost" onClick={() => { setMode('reset'); setNote(''); setError(''); }}>
+            Forgot password?
+          </button>
+        )}
+        <p className="small muted" style={{ textAlign: 'center' }}>
+          By continuing you agree to the{' '}
+          <a href="./terms.html" target="_blank" rel="noreferrer">
+            Terms
+          </a>{' '}
+          and{' '}
+          <a href="./privacy.html" target="_blank" rel="noreferrer">
+            Privacy Policy
+          </a>
+          .
+        </p>
       </form>
     </div>
   );
@@ -242,6 +265,51 @@ export function Join({ code, onDone }: { code: string; onDone: () => void }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Opened from the "reset your password" email. */
+export function NewPassword({ onDone }: { onDone: () => void }) {
+  const { cloud, reload } = useApp();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar-title">
+          <div className="eyebrow">{APP_NAME}</div>
+          <h1>Set a new password</h1>
+        </div>
+      </header>
+      <form
+        className="screen"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            await cloud!.setNewPassword(password);
+            onDone();
+            await reload();
+          } catch (err) {
+            setError(friendlyError(err));
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="card">
+          <div className="field">
+            <label htmlFor="new-password">New password</label>
+            <input id="new-password" className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <span className="hint">At least 8 characters.</span>
+          </div>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+        <button className="btn btn-primary btn-block" style={{ minHeight: 56 }} disabled={busy}>
+          {busy ? 'Saving…' : 'Save and continue'}
+        </button>
+      </form>
     </div>
   );
 }

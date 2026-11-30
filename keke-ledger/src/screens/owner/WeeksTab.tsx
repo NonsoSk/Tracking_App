@@ -2,7 +2,7 @@ import { Ban, CircleCheck, CircleX, Clock, Hourglass, TriangleAlert } from 'luci
 import { useState } from 'react';
 import { useLedgers } from '../../data/hooks';
 import { formatMonthYear, formatShort } from '../../domain/dates';
-import type { VehicleLedger, Week, WeekStatus } from '../../domain/ledger';
+import { catchUpWeeks, type VehicleLedger, type Week, type WeekStatus } from '../../domain/ledger';
 import { naira, nairaShort } from '../../domain/money';
 import { Empty, Money, StatusPill } from '../../ui/bits';
 import { TopBar } from '../TopBar';
@@ -21,7 +21,7 @@ const ICON: Record<WeekStatus, { Icon: typeof Clock; tone: string }> = {
 
 type Filter = 'all' | 'unpaid' | 'confirm';
 
-export function WeeksTab() {
+export function WeeksTab({ onCatchUp }: { onCatchUp: () => void }) {
   const ledgers = useLedgers();
   const [sel, setSel] = useState(ledgers[0]?.vehicle.id ?? '');
   const ledger = ledgers.find((l) => l.vehicle.id === sel) ?? ledgers[0];
@@ -46,6 +46,15 @@ export function WeeksTab() {
       <TopBar title="Weeks" eyebrow={ledger.vehicle.name + (ledger.vehicle.plate ? ` · ${ledger.vehicle.plate}` : '')} />
       <div className="screen">
         <VehicleChips ledgers={ledgers} value={ledger.vehicle.id} onChange={setSel} allowAll={false} />
+        {catchUpWeeks(ledger).length >= 2 && (
+          <button className="card attention" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={onCatchUp}>
+            <b>{catchUpWeeks(ledger).length} past weeks have no record</b>
+            <span className="small">Were they paid before you started using the app? Fill them all in on one screen.</span>
+            <span className="btn btn-sm btn-dark" style={{ alignSelf: 'flex-start' }}>
+              Add past weeks
+            </span>
+          </button>
+        )}
         <div className="stats" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
           <div className="stat">
             <span className="label">Paid</span>

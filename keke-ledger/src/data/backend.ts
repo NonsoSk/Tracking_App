@@ -1,4 +1,5 @@
 import type {
+  AuditEntry,
   Business,
   Expense,
   ISODate,
@@ -23,6 +24,8 @@ export type LoadResult =
 export interface SetupInput {
   businessName: string;
   ownerName: string;
+  /** The owner's WhatsApp number, where receipts are sent. */
+  ownerPhone: string;
   payoutLabel: string;
   vehicleName: string;
   plate: string;
@@ -37,8 +40,11 @@ export interface SetupInput {
 export const OFFLINE_MESSAGE = 'Saved on this phone. It will send when you are back online.';
 
 export class OfflineError extends Error {
-  constructor() {
+  /** The record that was kept on the phone, so it can still be changed before it goes up. */
+  record: unknown;
+  constructor(record?: unknown) {
     super(OFFLINE_MESSAGE);
+    this.record = record;
   }
 }
 
@@ -51,6 +57,8 @@ export interface Backend {
   setup(input: SetupInput): Promise<void>;
 
   addPayment(input: NewPayment, me: Member, businessId: string): Promise<Payment>;
+  /** Many payments at once, e.g. past weeks entered by the owner. */
+  addPayments(inputs: NewPayment[], me: Member, businessId: string): Promise<void>;
   updatePayment(id: string, patch: Partial<Payment>): Promise<void>;
   deletePayment(id: string): Promise<void>;
 
@@ -73,6 +81,12 @@ export interface Backend {
 
   /** A link the manager opens once on their phone. Null where there are no accounts (demo). */
   inviteLink(memberId: string): Promise<string | null>;
+  /** Signs out whichever phone is using this person's access (lost or changed phone). */
+  revokeAccess(memberId: string): Promise<void>;
+  /** Every change to the books, newest first. Owners only. */
+  auditLog(businessId: string): Promise<AuditEntry[]>;
+  /** Deletes the signed-in account; for an owner, the whole business too. */
+  deleteAccount(businessId: string): Promise<void>;
   signOut(): Promise<void>;
 }
 

@@ -80,10 +80,3 @@ export function greeting(now = new Date()): string {
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
-
-/** Opens WhatsApp with a ready message. Returns the link for an <a>. */
-export function whatsappLink(phone: string | null, text: string): string {
-  const digits = (phone ?? '').replace(/\D/g, '');
-  const intl = digits.startsWith('0') ? `234${digits.slice(1)}` : digits;
-  return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
-}

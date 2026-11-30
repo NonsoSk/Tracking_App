@@ -46,6 +46,7 @@ export function ExpenseSheet({
   const save = async (status?: Expense['status']) => {
     if (!category) return setError('Choose what the money was for.');
     if (!amount || amount <= 0) return setError('Enter how much was spent.');
+    if (!isOwner && !receipt) return setError('Add a photo of the receipt or the new part.');
     setSaving(true);
     const fields = {
       vehicleId,
@@ -180,7 +181,16 @@ export function ExpenseSheet({
         />
       </div>
 
-      <ReceiptPicker businessId={snapshot.business.id} value={receipt} onChange={setReceipt} />
+      <ReceiptPicker
+        businessId={snapshot.business.id}
+        value={receipt}
+        onChange={(r) => {
+          setReceipt(r);
+          setError('');
+        }}
+        label={isOwner ? 'Photo of the receipt' : 'Photo of the receipt or the new part'}
+        required={!isOwner}
+      />
     </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 import { todayISO } from '../domain/dates';
 import { createSampleSnapshot, SAMPLE_IDS } from '../domain/sample';
-import type { Expense, Member, Payment, Snapshot } from '../domain/types';
+import type { AuditEntry, Expense, Member, Payment, Snapshot } from '../domain/types';
 import { type Backend, type LoadResult, newId, nowISO, type SetupInput } from './backend';
 
 const KEY = 'keke-ledger:v1';
@@ -9,6 +9,7 @@ interface Saved {
   snapshot: Snapshot;
   meId: string;
   sample: boolean;
+  log?: AuditEntry[];
 }
 
 /** localStorage can be missing or full; fall back to memory so the app still works. */
@@ -86,7 +87,9 @@ export class DemoBackend implements Backend {
     const ownerId = newId();
     const managerId = input.managerName.trim() ? newId() : null;
     const created = nowISO();
-    const members: Member[] = [{ id: ownerId, businessId, name: input.ownerName.trim() || 'Owner', phone: null, role: 'owner' }];
+    const members: Member[] = [
+      { id: ownerId, businessId, name: input.ownerName.trim() || 'Owner', phone: input.ownerPhone.trim() || null, role: 'owner' },
+    ];
     if (managerId) {
       members.push({
         id: managerId,
@@ -124,12 +127,39 @@ export class DemoBackend implements Backend {
     });
   }
 
-  private change(fn: (s: Snapshot) => void) {
+  /**
+   * Applies a change and writes it to the history. `track` names the record
+   * that changes so its before and after can be kept.
+   */
+  private change(fn: (s: Snapshot) => void, track?: { table: keyof Snapshot & string; id: string }) {
     const saved = read();
     if (!saved) throw new Error('Nothing is set up yet.');
     const snapshot = structuredClone(saved.snapshot);
+    const find = (s: Snapshot) => {
+      if (!track) return null;
+      const t = s[track.table] as unknown;
+      const rows = Array.isArray(t) ? (t as { id: string }[]) : [t as { id: string }];
+      const row = rows.find((r) => r.id === track.id);
+      return row ? (structuredClone(row) as unknown as Record<string, unknown>) : null;
+    };
+    const before = find(snapshot);
     fn(snapshot);
-    write({ ...saved, snapshot });
+    const after = find(snapshot);
+    let log = saved.log ?? [];
+    if (track && JSON.stringify(before) !== JSON.stringify(after)) {
+      const entry: AuditEntry = {
+        id: newId(),
+        table: track.table === 'business' ? 'businesses' : track.table,
+        rowId: track.id,
+        action: !before ? 'insert' : !after ? 'delete' : 'update',
+        actorMemberId: saved.meId,
+        before,
+        after,
+        at: nowISO(),
+      };
+      log = [entry, ...log].slice(0, 300);
+    }
+    write({ ...saved, snapshot, log });
   }
 
   async addPayment(input: Parameters<Backend['addPayment']>[0], me: Member, businessId: string) {
@@ -141,13 +171,19 @@ export class DemoBackend implements Backend {
       status: input.status ?? (isOwner ? 'confirmed' : 'pending'),
       source: input.source ?? (isOwner ? 'owner' : 'app'),
       reference: input.reference ?? null,
+      sharedAt: input.sharedAt ?? null,
       recordedBy: me.id,
       confirmedAt: null,
       createdAt: nowISO(),
     };
     if (payment.status === 'confirmed') payment.confirmedAt = nowISO();
-    this.change((s) => s.payments.push(payment));
+    if (payment.source === 'app' && !payment.receipt) throw new Error('Add a photo of the receipt first.');
+    this.change((s) => s.payments.push(payment), { table: 'payments', id: payment.id });
     return payment;
+  }
+
+  async addPayments(inputs: Parameters<Backend['addPayments']>[0], me: Member, businessId: string) {
+    for (const input of inputs) await this.addPayment(input, me, businessId);
   }
 
   async updatePayment(id: string, patch: Partial<Payment>) {
@@ -156,13 +192,13 @@ export class DemoBackend implements Backend {
       if (!p) return;
       Object.assign(p, patch);
       p.confirmedAt = p.status === 'confirmed' ? (p.confirmedAt ?? nowISO()) : null;
-    });
+    }, { table: 'payments', id });
   }
 
   async deletePayment(id: string) {
     this.change((s) => {
       s.payments = s.payments.filter((p) => p.id !== id);
-    });
+    }, { table: 'payments', id });
   }
 
   async addExpense(input: Parameters<Backend['addExpense']>[0], me: Member, businessId: string) {
@@ -174,7 +210,8 @@ export class DemoBackend implements Backend {
       recordedBy: me.id,
       createdAt: nowISO(),
     };
-    this.change((s) => s.expenses.push(expense));
+    if (me.role !== 'owner' && !expense.receipt) throw new Error('Add a photo first.');
+    this.change((s) => s.expenses.push(expense), { table: 'expenses', id: expense.id });
     return expense;
   }
 
@@ -182,40 +219,43 @@ export class DemoBackend implements Backend {
     this.change((s) => {
       const e = s.expenses.find((x) => x.id === id);
       if (e) Object.assign(e, patch);
-    });
+    }, { table: 'expenses', id });
   }
 
   async deleteExpense(id: string) {
     this.change((s) => {
       s.expenses = s.expenses.filter((e) => e.id !== id);
-    });
+    }, { table: 'expenses', id });
   }
 
   async setWaiver(businessId: string, vehicleId: string, weekDue: string, reason: string | null) {
+    const existing = read()?.snapshot.waivers.find((w) => w.vehicleId === vehicleId && w.weekDue === weekDue);
+    const id = existing?.id ?? newId();
     this.change((s) => {
       s.waivers = s.waivers.filter((w) => !(w.vehicleId === vehicleId && w.weekDue === weekDue));
-      if (reason !== null) s.waivers.push({ id: newId(), businessId, vehicleId, weekDue, reason, createdAt: nowISO() });
-    });
+      if (reason !== null) s.waivers.push({ id, businessId, vehicleId, weekDue, reason, createdAt: nowISO() });
+    }, { table: 'waivers', id });
   }
 
   async updateBusiness(_id: string, patch: Parameters<Backend['updateBusiness']>[1]) {
-    this.change((s) => Object.assign(s.business, patch));
+    this.change((s) => Object.assign(s.business, patch), { table: 'business', id: _id });
   }
 
   async addVehicle(businessId: string, input: Parameters<Backend['addVehicle']>[1]) {
-    this.change((s) => s.vehicles.push({ id: newId(), businessId, archived: false, createdAt: nowISO(), ...input }));
+    const id = newId();
+    this.change((s) => s.vehicles.push({ id, businessId, archived: false, createdAt: nowISO(), ...input }), { table: 'vehicles', id });
   }
 
   async updateVehicle(id: string, patch: Parameters<Backend['updateVehicle']>[1]) {
     this.change((s) => {
       const v = s.vehicles.find((x) => x.id === id);
       if (v) Object.assign(v, patch);
-    });
+    }, { table: 'vehicles', id });
   }
 
   async addMember(businessId: string, name: string, phone: string | null) {
     const m: Member = { id: newId(), businessId, name, phone, role: 'manager' };
-    this.change((s) => s.members.push(m));
+    this.change((s) => s.members.push(m), { table: 'members', id: m.id });
     return m;
   }
 
@@ -223,7 +263,7 @@ export class DemoBackend implements Backend {
     this.change((s) => {
       const m = s.members.find((x) => x.id === id);
       if (m) Object.assign(m, patch);
-    });
+    }, { table: 'members', id });
   }
 
   async saveReceipt(_businessId: string, photo: Blob) {
@@ -241,6 +281,18 @@ export class DemoBackend implements Backend {
 
   async inviteLink() {
     return null;
+  }
+
+  async revokeAccess() {
+    /* No accounts on the on-device version. */
+  }
+
+  async auditLog() {
+    return read()?.log ?? [];
+  }
+
+  async deleteAccount() {
+    this.reset();
   }
 
   async signOut() {

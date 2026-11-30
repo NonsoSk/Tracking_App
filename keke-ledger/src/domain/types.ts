@@ -17,6 +17,8 @@ export interface Member {
   name: string;
   phone: string | null;
   role: Role;
+  /** Whether someone's phone is signed in as this person (online version only). */
+  connected?: boolean;
 }
 
 /** The weekly amount from a given week onwards. */
@@ -64,6 +66,8 @@ export interface Payment {
   source: PaymentSource;
   /** Bank or wallet reference, used to avoid recording one transfer twice. */
   reference: string | null;
+  /** When the manager shared the receipt on WhatsApp from the app. */
+  sharedAt: string | null;
   confirmedAt: string | null;
   createdAt: string;
 }
@@ -121,7 +125,7 @@ export type NewPayment = Pick<
   Payment,
   'vehicleId' | 'weekDue' | 'amount' | 'paidOn' | 'method' | 'note' | 'receipt'
 > &
-  Partial<Pick<Payment, 'status' | 'source' | 'reference'>>;
+  Partial<Pick<Payment, 'status' | 'source' | 'reference' | 'sharedAt'>>;
 
 export type NewExpense = Pick<
   Expense,
@@ -133,3 +137,24 @@ export type NewVehicle = Pick<
   Vehicle,
   'name' | 'plate' | 'firstDueDate' | 'rates' | 'graceDays' | 'purchaseCost' | 'managerId'
 >;
+
+/** One recorded change, kept so nobody can quietly alter the books. */
+export interface AuditEntry {
+  id: string;
+  table: string;
+  rowId: string;
+  action: 'insert' | 'update' | 'delete';
+  /** The member who made the change, when known. */
+  actorMemberId: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  at: string;
+}
+
+/**
+ * Payments the manager records must carry a receipt photo. Payments the owner
+ * enters (cash, corrections, past weeks) don't need one.
+ */
+export function receiptRequired(source: PaymentSource): boolean {
+  return source === 'app';
+}

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, Hourglass, MessageCircle, PartyPopper, Plus, Send, Undo2, Wrench, X } from 'lucide-react';
+import { CircleCheck, CircleHelp, Hourglass, MessageCircle, PartyPopper, Plus, Send, TriangleAlert, Wrench, X } from 'lucide-react';
 import { useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers } from '../../data/hooks';
@@ -6,32 +6,27 @@ import { formatLong, formatRelative, formatShort } from '../../domain/dates';
 import { payableWeeks } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { ISODate, Payment } from '../../domain/types';
-import { CATEGORIES, Empty, greeting, Money, StatusPill, whatsappLink } from '../../ui/bits';
+import { CATEGORIES, Empty, greeting, Money, StatusPill } from '../../ui/bits';
 import { KekeArt } from '../../ui/KekeMark';
-import { ReceiptPicker } from '../../ui/Receipt';
+import { ReceiptThumb } from '../../ui/Receipt';
 import { Sheet } from '../../ui/Sheet';
 import { ExpenseSheet } from '../ExpenseSheet';
-import { PaymentSheet } from '../PaymentSheet';
 import { TopBar } from '../TopBar';
+import { PayFlow } from './PayFlow';
 
-interface Done {
-  payment: Payment | null;
-  amount: number;
-  weekDue: ISODate;
-}
+type FlowState = { weekDue?: ISODate; amount?: number; editAmount?: boolean; resume?: Payment } | null;
 
 export function ManagerHome() {
-  const { me, snapshot, today, run, backend } = useReady();
+  const { me, snapshot, today } = useReady();
   const ledgers = useLedgers();
   const [idx, setIdx] = useState(0);
   const ledger = ledgers[Math.min(idx, ledgers.length - 1)];
-  const [paySheet, setPaySheet] = useState<{ week?: string } | null>(null);
+  const [flow, setFlow] = useState<FlowState>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [done, setDone] = useState<Done | null>(null);
-  const [busy, setBusy] = useState(false);
   const owner = snapshot.members.find((m) => m.role === 'owner');
   const ownerName = owner?.name && owner.name !== 'Owner' ? owner.name : 'your boss';
+  const OwnerName = ownerName[0].toUpperCase() + ownerName.slice(1);
   const payTo = snapshot.business.payoutLabel;
 
   if (!ledger) {
@@ -55,36 +50,16 @@ export function ManagerHome() {
   const behind = ledger.weeks.filter((w) => w.overdue && w.remaining > 0).reverse();
   const settled = focus && (focus.status === 'paid' || focus.status === 'waived') && focus.remaining === 0;
   const waiting = focus?.status === 'awaiting';
-  const firstWeek = !focus;
   const amount = target?.remaining ?? 0;
-  const mine = [...ledger.weeks.flatMap((w) => w.payments)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8);
+  const mine = ledger.weeks
+    .flatMap((w) => w.payments)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .slice(0, 8);
+  const unfinished = mine.filter((p) => p.recordedBy === me.id && p.status === 'pending' && p.source === 'app' && !p.sharedAt);
   const myExpenses = snapshot.expenses
     .filter((e) => e.vehicleId === ledger.vehicle.id && e.recordedBy === me.id)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 5);
-
-  const quickPay = async () => {
-    if (!target || busy) return;
-    setBusy(true);
-    let saved: Payment | null = null;
-    const ok = await run(async (b) => {
-      saved = await b.addPayment(
-        { vehicleId: ledger.vehicle.id, weekDue: target.due, amount, paidOn: today, method: 'opay', note: null, receipt: null },
-        me,
-        snapshot.business.id,
-      );
-    });
-    setBusy(false);
-    if (ok) setDone({ payment: saved, amount, weekDue: target.due });
-  };
-
-  const heroTitle = firstWeek
-    ? 'First payment'
-    : settled
-      ? 'This week'
-      : focus.status === 'awaiting'
-        ? 'This week · sent'
-        : 'This week';
 
   return (
     <>
@@ -108,10 +83,29 @@ export function ManagerHome() {
           </div>
         )}
 
+        {unfinished.map((p) => (
+          <div key={p.id} className="card unfinished" role="alert">
+            <div className="card-head">
+              <div className="icon-badge bad">
+                <TriangleAlert />
+              </div>
+              <div className="grow" style={{ flex: 1 }}>
+                <b>Not finished</b>
+                <div className="small">
+                  {naira(p.amount)} for {formatShort(p.weekDue)} hasn’t been sent to {ownerName} on WhatsApp yet.
+                </div>
+              </div>
+            </div>
+            <button className="btn btn-good" onClick={() => setFlow({ resume: p })}>
+              <MessageCircle /> Finish: send on WhatsApp
+            </button>
+          </div>
+        ))}
+
         <section className="hero" aria-label="This week">
           <KekeArt className="hero-art" />
           <div className="hero-row">
-            <span className="eyebrow">{heroTitle}</span>
+            <span className="eyebrow">{focus ? 'This week' : 'First payment'}</span>
             {focus && <StatusPill status={focus.status} manager />}
           </div>
 
@@ -128,9 +122,7 @@ export function ManagerHome() {
           ) : waiting && amount === 0 ? (
             <>
               <div className="hero-amount num">{naira(focus.pending + focus.deductedPending + focus.covered)}</div>
-              <p className="hero-sub">
-                You said you sent it. {ownerName[0].toUpperCase() + ownerName.slice(1)} will confirm once it shows in OPay. Nothing else to do.
-              </p>
+              <p className="hero-sub">Sent with the receipt. {OwnerName} will confirm once it shows in OPay. Nothing else to do.</p>
             </>
           ) : (
             <>
@@ -152,20 +144,25 @@ export function ManagerHome() {
           )}
 
           {!settled && !(waiting && amount === 0) && target && (
-            <button className="btn btn-primary btn-xl btn-block" onClick={quickPay} disabled={busy}>
+            <button className="btn btn-primary btn-xl btn-block" onClick={() => setFlow({ weekDue: target.due, amount })}>
               <CircleCheck />
-              {busy ? 'Saving…' : `I have sent ${naira(amount)}`}
+              I have sent {naira(amount)}
             </button>
           )}
           {(settled || (waiting && amount === 0)) && target && (
-            <button className="btn btn-soft btn-block" onClick={() => setPaySheet({ week: target.due })}>
+            <button className="btn btn-soft btn-block" onClick={() => setFlow({ weekDue: target.due, amount: target.remaining })}>
               <Send /> Pay the next week early
             </button>
+          )}
+          {!settled && !(waiting && amount === 0) && (
+            <p className="hero-sub small" style={{ textAlign: 'center' }}>
+              Then add the receipt and send it to {ownerName} on WhatsApp.
+            </p>
           )}
         </section>
 
         <div className="btn-row">
-          <button className="btn btn-soft" onClick={() => setPaySheet({})}>
+          <button className="btn btn-soft" onClick={() => setFlow({ weekDue: target?.due, editAmount: true })}>
             <Plus /> I sent a different amount
           </button>
           <button className="btn btn-soft" onClick={() => setExpenseOpen(true)}>
@@ -183,7 +180,7 @@ export function ManagerHome() {
             </div>
             <div className="list">
               {behind.slice(0, 4).map((w) => (
-                <button key={w.due} className="list-item" onClick={() => setPaySheet({ week: w.due })}>
+                <button key={w.due} className="list-item" onClick={() => setFlow({ weekDue: w.due, amount: w.remaining })}>
                   <div className="grow">
                     <div className="title">Week due {formatShort(w.due)}</div>
                     <div className="sub">{w.covered > 0 ? `${naira(w.covered)} paid, ${naira(w.remaining)} left` : 'Nothing paid yet'}</div>
@@ -205,33 +202,34 @@ export function ManagerHome() {
             <div className="list">
               {mine.map((p) => (
                 <div key={p.id} className="list-item">
-                  <div className={`icon-badge ${p.status === 'confirmed' ? 'good' : p.status === 'rejected' ? 'bad' : 'wait'}`}>
-                    {p.status === 'confirmed' ? <CircleCheck /> : p.status === 'rejected' ? <X /> : <Hourglass />}
-                  </div>
+                  {p.receipt ? (
+                    <ReceiptThumb refValue={p.receipt} size={44} />
+                  ) : (
+                    <div className={`icon-badge ${p.status === 'confirmed' ? 'good' : 'wait'}`}>
+                      {p.status === 'confirmed' ? <CircleCheck /> : <Hourglass />}
+                    </div>
+                  )}
                   <div className="grow">
                     <div className="title">
                       <Money value={p.amount} />
                     </div>
                     <div className="sub">
-                      {p.status === 'confirmed' ? 'Confirmed' : p.status === 'rejected' ? 'Not received. Talk to ' + ownerName : 'Waiting for confirmation'} ·{' '}
                       {formatShort(p.paidOn)}
+                      {p.source === 'app' && (p.sharedAt ? ' · sent on WhatsApp' : ' · not sent on WhatsApp')}
                     </div>
                   </div>
-                  {p.status === 'pending' && p.recordedBy === me.id && (
-                    <button
-                      className="btn btn-sm btn-ghost"
-                      onClick={() =>
-                        run((b) => b.deletePayment(p.id), 'Payment cancelled', () =>
-                          backend.addPayment({ ...p }, me, snapshot.business.id),
-                        )
-                      }
-                    >
-                      <Undo2 /> Cancel
-                    </button>
-                  )}
+                  <span className={`pill ${p.status === 'confirmed' ? 'paid' : p.status === 'rejected' ? 'missed' : 'awaiting'}`}>
+                    {p.status === 'confirmed' ? <CircleCheck /> : p.status === 'rejected' ? <X /> : <Hourglass />}
+                    {p.status === 'confirmed' ? 'Confirmed' : p.status === 'rejected' ? 'Not received' : 'Waiting'}
+                  </span>
                 </div>
               ))}
             </div>
+          )}
+          {mine.some((p) => p.status === 'rejected') && (
+            <p className="small" style={{ color: 'var(--bad)' }}>
+              “Not received” means {ownerName} didn’t see that money in OPay. Call {ownerName} to sort it out.
+            </p>
           )}
         </div>
 
@@ -245,9 +243,13 @@ export function ManagerHome() {
                 const { Icon, label } = CATEGORIES[e.category];
                 return (
                   <div key={e.id} className="list-item">
-                    <div className="icon-badge">
-                      <Icon />
-                    </div>
+                    {e.receipt ? (
+                      <ReceiptThumb refValue={e.receipt} size={44} />
+                    ) : (
+                      <div className="icon-badge">
+                        <Icon />
+                      </div>
+                    )}
                     <div className="grow">
                       <div className="title">{e.note || label}</div>
                       <div className="sub">
@@ -265,109 +267,35 @@ export function ManagerHome() {
         )}
       </div>
 
-      {paySheet && (
-        <PaymentSheet
+      {flow && (
+        <PayFlow
           ledger={ledger}
-          week={payable.find((w) => w.due === paySheet.week) ?? (paySheet.week ? ledger.weeks.find((w) => w.due === paySheet.week) : undefined)}
-          onClose={() => setPaySheet(null)}
-          onSaved={(p, amt) => setDone({ payment: p, amount: amt, weekDue: p?.weekDue ?? target?.due ?? today })}
+          weekDue={flow.weekDue}
+          amount={flow.amount}
+          editAmount={flow.editAmount}
+          resume={flow.resume}
+          onClose={() => setFlow(null)}
         />
       )}
       {expenseOpen && <ExpenseSheet ledgers={[ledger]} onClose={() => setExpenseOpen(false)} />}
       {helpOpen && (
         <Sheet title="How this works" onClose={() => setHelpOpen(false)}>
-          <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 16 }}>
+          <ol className="help-steps">
             <li>Send the weekly money{payTo ? ` to ${payTo}` : ''} as you always do.</li>
             <li>
-              Open this app and tap the big <b>yellow button</b>. That’s all.
+              Open this app and tap the big <b>yellow button</b>.
             </li>
-            <li>{ownerName[0].toUpperCase() + ownerName.slice(1)} checks OPay and confirms. You’ll see a green tick.</li>
+            <li>Add the receipt: a screenshot from OPay or a photo.</li>
             <li>
-              If you spent money on the keke, tap <b>I paid for a repair</b> so it’s counted.
+              Tap <b>Send on WhatsApp</b>, pick {ownerName}’s chat and press send. The photo goes with the message.
             </li>
+            <li>{OwnerName} checks OPay and confirms. You’ll see a green tick.</li>
           </ol>
-          <p className="muted small">Tip: add this app to your home screen so it opens like any other app.</p>
+          <p className="muted small">
+            Spent money on the keke? Tap <b>I paid for a repair</b> and add a photo, so it’s counted.
+          </p>
         </Sheet>
       )}
-      {done && (
-        <SuccessScreen
-          done={done}
-          ownerName={ownerName}
-          ownerPhone={owner?.phone ?? null}
-          businessId={snapshot.business.id}
-          onUndo={
-            done.payment
-              ? async () => {
-                  const ok = await run((b) => b.deletePayment(done.payment!.id), 'Cancelled');
-                  if (ok) setDone(null);
-                }
-              : undefined
-          }
-          onReceipt={
-            done.payment
-              ? (ref) => run((b) => b.updatePayment(done.payment!.id, { receipt: ref }), ref ? 'Photo added' : undefined)
-              : undefined
-          }
-          onClose={() => setDone(null)}
-        />
-      )}
     </>
-  );
-}
-
-function SuccessScreen({
-  done,
-  ownerName,
-  ownerPhone,
-  businessId,
-  onUndo,
-  onReceipt,
-  onClose,
-}: {
-  done: Done;
-  ownerName: string;
-  ownerPhone: string | null;
-  businessId: string;
-  onUndo?: () => void;
-  onReceipt?: (ref: string | null) => void;
-  onClose: () => void;
-}) {
-  const [receipt, setReceipt] = useState<string | null>(null);
-  const message = `Hello, I have sent ${naira(done.amount)} for the week due ${formatShort(done.weekDue)}. I have marked it in Keke Ledger.`;
-  return (
-    <div className="success" role="dialog" aria-modal="true" aria-label="Payment recorded">
-      <div className="tick">
-        <CircleCheck />
-      </div>
-      <h2>Done!</h2>
-      <p>
-        <b style={{ color: 'var(--hero-ink)' }}>{naira(done.amount)}</b> for the week due {formatShort(done.weekDue)} is recorded.{' '}
-        {ownerName[0].toUpperCase() + ownerName.slice(1)} will confirm it.
-      </p>
-      <div className="actions">
-        <a className="btn btn-good btn-block" href={whatsappLink(ownerPhone, message)} target="_blank" rel="noreferrer">
-          <MessageCircle /> Tell {ownerName} on WhatsApp
-        </a>
-        {onReceipt && (
-          <ReceiptPicker
-            businessId={businessId}
-            value={receipt}
-            label="Add receipt photo (optional)"
-            onChange={(ref) => {
-              setReceipt(ref);
-              onReceipt(ref);
-            }}
-          />
-        )}
-        <button className="btn btn-primary btn-block" onClick={onClose}>
-          Close
-        </button>
-        {onUndo && (
-          <button className="btn btn-ghost btn-block" onClick={onUndo}>
-            <Undo2 /> Undo, I haven’t sent it
-          </button>
-        )}
-      </div>
-    </div>
   );
 }

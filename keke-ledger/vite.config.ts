@@ -18,20 +18,39 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
         manifest: {
+          id: '/',
           name: 'Keke Ledger',
           short_name: 'Keke Ledger',
-          description: 'Track weekly keke remittances, expenses and payback.',
+          description:
+            'Weekly remittances, receipts, repairs and payback for keke owners and the managers who remit to them.',
+          lang: 'en-NG',
+          dir: 'ltr',
           theme_color: '#142039',
           background_color: '#142039',
           display: 'standalone',
+          orientation: 'portrait',
+          scope: '/',
           start_url: '/',
+          categories: ['finance', 'business', 'productivity'],
+          screenshots: [
+            { src: 'screenshots/1-manager-pay.png', sizes: '1170x2340', type: 'image/png', form_factor: 'narrow', label: 'One tap to record the weekly money' },
+            { src: 'screenshots/2-whatsapp.png', sizes: '1170x2340', type: 'image/png', form_factor: 'narrow', label: 'Receipt and message go to WhatsApp together' },
+            { src: 'screenshots/3-owner-home.png', sizes: '1170x2340', type: 'image/png', form_factor: 'narrow', label: 'Confirm payments with the receipt in view' },
+            { src: 'screenshots/4-profit.png', sizes: '1170x2340', type: 'image/png', form_factor: 'narrow', label: 'See when the keke pays for itself' },
+            { src: 'screenshots/5-past-weeks.png', sizes: '1170x2340', type: 'image/png', form_factor: 'narrow', label: 'Fill in past weeks in one go' },
+          ],
           icons: [
             { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
             { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // Store screenshots and the legal pages don't need to be stored on every phone.
+          globIgnores: ['screenshots/**', 'privacy.html', 'terms.html'],
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/privacy\.html/, /^\/terms\.html/],
+        },
       }),
     ],
     build: preview

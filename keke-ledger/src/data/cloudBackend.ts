@@ -1,8 +1,10 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { Expense, Member, Payment, Snapshot, Vehicle } from '../domain/types';
+import type { AuditEntry, Expense, Member, Payment, Snapshot, Vehicle } from '../domain/types';
 import { type Backend, type LoadResult, newId, OfflineError, type SetupInput } from './backend';
 
 const OUTBOX_KEY = 'keke-ledger:outbox';
+/** A receipt photo kept on the phone until it can be uploaded. */
+const LOCAL = 'local:';
 
 type Row = Record<string, unknown>;
 interface OutboxItem {
@@ -36,6 +38,19 @@ function writeOutbox(items: OutboxItem[]) {
   }
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function dataUrlToBlob(url: string): Promise<Blob> {
+  return (await fetch(url)).blob();
+}
+
 /** Shared online data through Supabase: both phones see the same records. */
 export class CloudBackend implements Backend {
   readonly mode = 'cloud' as const;
@@ -43,11 +58,20 @@ export class CloudBackend implements Backend {
   private channel: RealtimeChannel | null = null;
   private watching: string | null = null;
   private listeners = new Set<() => void>();
+  private recoveryListeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** True after the owner opens a password-reset link from their email. */
+  recovering = false;
 
   constructor(url: string, key: string) {
     this.sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
     window.addEventListener('online', () => void this.flush().then((sent) => sent && this.emit()));
+    this.sb.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        this.recovering = true;
+        this.recoveryListeners.forEach((fn) => fn());
+      }
+    });
   }
 
   private emit() {
@@ -66,10 +90,15 @@ export class CloudBackend implements Backend {
     };
   }
 
+  onRecovery(fn: () => void) {
+    this.recoveryListeners.add(fn);
+    return () => this.recoveryListeners.delete(fn);
+  }
+
   // ── Accounts ──
 
   async signUp(email: string, password: string): Promise<'signed-in' | 'confirm-email'> {
-    const { data, error } = await this.sb.auth.signUp({ email, password });
+    const { data, error } = await this.sb.auth.signUp({ email, password, options: { emailRedirectTo: this.appUrl() } });
     if (error) throw error;
     return data.session ? 'signed-in' : 'confirm-email';
   }
@@ -79,8 +108,23 @@ export class CloudBackend implements Backend {
     if (error) throw error;
   }
 
+  async requestPasswordReset(email: string) {
+    const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: this.appUrl() });
+    if (error) throw error;
+  }
+
+  async setNewPassword(password: string) {
+    const { error } = await this.sb.auth.updateUser({ password });
+    if (error) throw error;
+    this.recovering = false;
+  }
+
   async signOut() {
     await this.sb.auth.signOut();
+  }
+
+  private appUrl() {
+    return `${window.location.origin}${window.location.pathname}`;
   }
 
   async previewInvite(code: string): Promise<{ businessName: string; memberName: string } | null> {
@@ -110,10 +154,16 @@ export class CloudBackend implements Backend {
     return url.toString();
   }
 
+  async revokeAccess(memberId: string) {
+    const { error } = await this.sb.from('members').update({ user_id: null }).eq('id', memberId);
+    if (error) throw error;
+  }
+
   async setup(input: SetupInput) {
     const { error } = await this.sb.rpc('create_business', {
       p_name: input.businessName.trim(),
       p_owner_name: input.ownerName.trim() || 'Owner',
+      p_owner_phone: input.ownerPhone.trim(),
       p_payout_label: input.payoutLabel.trim(),
       p_vehicle_name: input.vehicleName.trim() || 'Keke 1',
       p_plate: input.plate.trim(),
@@ -124,6 +174,21 @@ export class CloudBackend implements Backend {
       p_manager_phone: input.managerPhone.trim(),
     });
     if (error) throw error;
+  }
+
+  async deleteAccount(businessId: string) {
+    // Remove receipt photos first; the database can't delete stored files itself.
+    const bucket = this.sb.storage.from('receipts');
+    for (;;) {
+      const { data, error } = await bucket.list(businessId, { limit: 1000 });
+      if (error || !data?.length) break;
+      const { error: rmError } = await bucket.remove(data.map((f) => `${businessId}/${f.name}`));
+      if (rmError) break;
+    }
+    const { error } = await this.sb.rpc('delete_account');
+    if (error) throw error;
+    writeOutbox([]);
+    await this.sb.auth.signOut();
   }
 
   // ── Reading ──
@@ -172,7 +237,7 @@ export class CloudBackend implements Backend {
     const cost = new Map(costs.map((c) => [c.vehicle_id as string, Number(c.purchase_cost)]));
     const snapshot: Snapshot = {
       business: toCamel(biz.data as Row),
-      members: members.map((m) => toCamel<Member>(m)),
+      members: members.map((m) => ({ ...toCamel<Member>(m), connected: m.user_id != null })),
       vehicles: vehicles.map((v) => ({ ...toCamel<Vehicle>(v), purchaseCost: cost.get(v.id as string) ?? 0 })),
       payments: payments.map((p) => toCamel<Payment>(p)),
       expenses: expenses.map((e) => toCamel<Expense>(e)),
@@ -200,6 +265,26 @@ export class CloudBackend implements Backend {
     return data as Row[];
   }
 
+  async auditLog(businessId: string): Promise<AuditEntry[]> {
+    const { data, error } = await this.sb
+      .from('audit_log')
+      .select('*')
+      .eq('business_id', businessId)
+      .order('at', { ascending: false })
+      .limit(300);
+    if (error) throw error;
+    return (data as Row[]).map((r) => ({
+      id: String(r.id),
+      table: r.table_name as string,
+      rowId: r.row_id as string,
+      action: r.action as AuditEntry['action'],
+      actorMemberId: (r.actor_member as string | null) ?? null,
+      before: r.old_row ? toCamel<Row>(r.old_row as Row) : null,
+      after: r.new_row ? toCamel<Row>(r.new_row as Row) : null,
+      at: r.at as string,
+    }));
+  }
+
   private watch(businessId: string) {
     if (this.watching === businessId) return;
     void this.channel?.unsubscribe();
@@ -216,6 +301,22 @@ export class CloudBackend implements Backend {
 
   // ── Writing ──
 
+  /** Uploads a photo kept on the phone and returns the stored reference. */
+  private async uploadLocal(row: Row): Promise<Row> {
+    const receipt = row.receipt;
+    if (typeof receipt !== 'string' || !receipt.startsWith(LOCAL)) return row;
+    const blob = await dataUrlToBlob(receipt.slice(LOCAL.length));
+    const ref = await this.upload(row.business_id as string, blob);
+    return { ...row, receipt: ref };
+  }
+
+  private async upload(businessId: string, photo: Blob): Promise<string> {
+    const path = `${businessId}/${newId()}.jpg`;
+    const { error } = await this.sb.storage.from('receipts').upload(path, photo, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw error;
+    return `storage:${path}`;
+  }
+
   /** Sends anything saved while offline. Returns how many went through. */
   async flush(): Promise<number> {
     const items = readOutbox();
@@ -223,23 +324,42 @@ export class CloudBackend implements Backend {
     const left: OutboxItem[] = [];
     let sent = 0;
     for (const item of items) {
-      const { error } = await this.sb.from(item.table).upsert(item.row, { onConflict: 'id', ignoreDuplicates: true });
-      if (!error) sent++;
-      else if (isNetworkError(error)) left.push(item);
-      else console.warn('Dropped a queued record the server refused', error);
+      try {
+        const row = await this.uploadLocal(item.row);
+        const { error } = await this.sb.from(item.table).upsert(row, { onConflict: 'id', ignoreDuplicates: true });
+        if (!error) sent++;
+        else if (isNetworkError(error)) left.push({ ...item, row });
+        else console.warn('Dropped a queued record the server refused', error);
+      } catch (e) {
+        if (isNetworkError(e as Error)) left.push(item);
+        else console.warn('Dropped a queued record', e);
+      }
     }
     writeOutbox(left);
     return sent;
   }
 
   private async insertOrQueue(table: OutboxItem['table'], row: Row) {
-    const { error } = await this.sb.from(table).insert(row);
-    if (!error) return;
-    if (isNetworkError(error)) {
-      writeOutbox([...readOutbox(), { table, row }]);
-      throw new OfflineError();
+    try {
+      const ready = await this.uploadLocal(row);
+      const { error } = await this.sb.from(table).insert(ready);
+      if (!error) return;
+      if (!isNetworkError(error)) throw error;
+    } catch (e) {
+      if (!isNetworkError(e as Error)) throw e;
     }
-    throw error;
+    writeOutbox([...readOutbox(), { table, row }]);
+    throw new OfflineError();
+  }
+
+  /** Changes a record that hasn't left this phone yet. Returns false when it isn't queued. */
+  private updateQueued(id: string, patch: Row): boolean {
+    const items = readOutbox();
+    const item = items.find((i) => i.row.id === id);
+    if (!item) return false;
+    Object.assign(item.row, toSnake(patch));
+    writeOutbox(items);
+    return true;
   }
 
   async addPayment(input: Parameters<Backend['addPayment']>[0], me: Member, businessId: string) {
@@ -251,21 +371,47 @@ export class CloudBackend implements Backend {
       status: input.status ?? (isOwner ? 'confirmed' : 'pending'),
       source: input.source ?? (isOwner ? 'owner' : 'app'),
       reference: input.reference ?? null,
+      sharedAt: input.sharedAt ?? null,
       recordedBy: me.id,
       confirmedAt: null,
       createdAt: new Date().toISOString(),
     };
-    await this.insertOrQueue('payments', toSnake({ ...payment }));
+    if (payment.source === 'app' && !payment.receipt) throw new Error('Add a photo of the receipt first.');
+    try {
+      await this.insertOrQueue('payments', toSnake({ ...payment }));
+    } catch (e) {
+      throw e instanceof OfflineError ? new OfflineError(payment) : e;
+    }
     return payment;
   }
 
+  async addPayments(inputs: Parameters<Backend['addPayments']>[0], me: Member, businessId: string) {
+    const rows = inputs.map((input) =>
+      toSnake({
+        id: newId(),
+        businessId,
+        ...input,
+        status: input.status ?? 'confirmed',
+        source: input.source ?? 'owner',
+        reference: input.reference ?? null,
+        sharedAt: null,
+        recordedBy: me.id,
+      }),
+    );
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await this.sb.from('payments').insert(rows.slice(i, i + 200));
+      if (error) throw error;
+    }
+  }
+
   async updatePayment(id: string, patch: Partial<Payment>) {
+    if (this.updateQueued(id, patch as Row)) return;
     const { error } = await this.sb.from('payments').update(toSnake(patch)).eq('id', id);
     if (error) throw error;
   }
 
   async deletePayment(id: string) {
-    this.dropQueued(id);
+    if (this.dropQueued(id)) return;
     const { error } = await this.sb.from('payments').delete().eq('id', id);
     if (error) throw error;
   }
@@ -279,23 +425,32 @@ export class CloudBackend implements Backend {
       recordedBy: me.id,
       createdAt: new Date().toISOString(),
     };
-    await this.insertOrQueue('expenses', toSnake({ ...expense }));
+    if (me.role !== 'owner' && !expense.receipt) throw new Error('Add a photo first.');
+    try {
+      await this.insertOrQueue('expenses', toSnake({ ...expense }));
+    } catch (e) {
+      throw e instanceof OfflineError ? new OfflineError(expense) : e;
+    }
     return expense;
   }
 
   async updateExpense(id: string, patch: Partial<Expense>) {
+    if (this.updateQueued(id, patch as Row)) return;
     const { error } = await this.sb.from('expenses').update(toSnake(patch)).eq('id', id);
     if (error) throw error;
   }
 
   async deleteExpense(id: string) {
-    this.dropQueued(id);
+    if (this.dropQueued(id)) return;
     const { error } = await this.sb.from('expenses').delete().eq('id', id);
     if (error) throw error;
   }
 
-  private dropQueued(id: string) {
-    writeOutbox(readOutbox().filter((i) => i.row.id !== id));
+  private dropQueued(id: string): boolean {
+    const items = readOutbox();
+    const left = items.filter((i) => i.row.id !== id);
+    writeOutbox(left);
+    return left.length !== items.length;
   }
 
   async setWaiver(businessId: string, vehicleId: string, weekDue: string, reason: string | null) {
@@ -352,14 +507,18 @@ export class CloudBackend implements Backend {
     if (error) throw error;
   }
 
+  /** Uploads the photo; with no signal, keeps it on the phone and uploads it later. */
   async saveReceipt(businessId: string, photo: Blob) {
-    const path = `${businessId}/${newId()}.jpg`;
-    const { error } = await this.sb.storage.from('receipts').upload(path, photo, { contentType: 'image/jpeg' });
-    if (error) throw error;
-    return `storage:${path}`;
+    try {
+      return await this.upload(businessId, photo);
+    } catch (e) {
+      if (!isNetworkError(e as Error)) throw e;
+      return `${LOCAL}${await blobToDataUrl(photo)}`;
+    }
   }
 
   async receiptSrc(ref: string) {
+    if (ref.startsWith(LOCAL)) return ref.slice(LOCAL.length);
     if (!ref.startsWith('storage:')) return ref;
     const { data, error } = await this.sb.storage.from('receipts').createSignedUrl(ref.slice(8), 3600);
     if (error) throw error;

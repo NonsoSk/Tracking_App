@@ -1,4 +1,4 @@
-import { Banknote, Check, Flame, PiggyBank, Scale, Wallet, X } from 'lucide-react';
+import { Banknote, Check, Flame, MessageCircle, PiggyBank, Scale, Wallet, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers, useMemberName } from '../../data/hooks';
@@ -9,6 +9,7 @@ import type { Expense, Payment } from '../../domain/types';
 import { CATEGORIES, greeting, Money, StatusPill } from '../../ui/bits';
 import { ProgressRing, WeekStrip, WeeklyBars } from '../../ui/charts';
 import { KekeArt } from '../../ui/KekeMark';
+import { ReceiptThumb } from '../../ui/Receipt';
 import { ExpenseSheet } from '../ExpenseSheet';
 import { TopBar } from '../TopBar';
 import { WeekSheet } from './WeekSheet';
@@ -89,9 +90,13 @@ export function OwnerHome({ onOpenTab }: { onOpenTab: (tab: 'weeks' | 'money' | 
             <div className="list">
               {pendingPayments.map(({ p, l }) => (
                 <div key={p.id} className="list-item" style={{ flexWrap: 'wrap' }}>
-                  <div className="icon-badge wait">
-                    <Banknote />
-                  </div>
+                  {p.receipt ? (
+                    <ReceiptThumb refValue={p.receipt} />
+                  ) : (
+                    <div className="icon-badge wait">
+                      <Banknote />
+                    </div>
+                  )}
                   <div className="grow">
                     <div className="title">
                       {nameOf(p.recordedBy)} sent <Money value={p.amount} />
@@ -100,6 +105,11 @@ export function OwnerHome({ onOpenTab }: { onOpenTab: (tab: 'weeks' | 'money' | 
                       For week due {formatShort(p.weekDue)} · sent {formatRelative(p.paidOn, today)}
                       {ledgers.length > 1 ? ` · ${l.vehicle.name}` : ''}
                     </div>
+                    {p.source === 'app' && (
+                      <div className={`tag ${p.sharedAt ? 'good' : 'warn'}`}>
+                        <MessageCircle size={13} /> {p.sharedAt ? 'Receipt sent on WhatsApp' : 'Not sent on WhatsApp yet'}
+                      </div>
+                    )}
                   </div>
                   <div className="btn-row" style={{ width: '100%' }}>
                     <button className="btn btn-sm btn-danger" onClick={() => reject(p)}>
@@ -115,9 +125,13 @@ export function OwnerHome({ onOpenTab }: { onOpenTab: (tab: 'weeks' | 'money' | 
                 const { Icon, label } = CATEGORIES[e.category];
                 return (
                   <button key={e.id} className="list-item" onClick={() => setOpenExpense(e)}>
-                    <div className="icon-badge keke">
-                      <Icon />
-                    </div>
+                    {e.receipt ? (
+                      <ReceiptThumb refValue={e.receipt} />
+                    ) : (
+                      <div className="icon-badge keke">
+                        <Icon />
+                      </div>
+                    )}
                     <div className="grow">
                       <div className="title">
                         {nameOf(e.recordedBy)} spent <Money value={e.amount} />
@@ -132,7 +146,7 @@ export function OwnerHome({ onOpenTab }: { onOpenTab: (tab: 'weeks' | 'money' | 
                 );
               })}
             </div>
-            <p className="small muted">Check your OPay history before you confirm.</p>
+            <p className="small muted">Tap a receipt to see it full size. Check your OPay history before you confirm.</p>
           </section>
         )}
 

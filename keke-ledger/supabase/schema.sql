@@ -8,6 +8,8 @@
 --   expenses they reported. They can only add payments and expenses that wait
 --   for the owner to confirm. They never see what the keke cost or the
 --   owner's own expenses, so profit stays private.
+--   Every payment the manager records must carry a receipt photo.
+--   Every change to the books is written to a history nobody can edit or delete.
 
 create extension if not exists pgcrypto;
 
@@ -77,6 +79,8 @@ create table if not exists public.payments (
   unique (business_id, reference)
 );
 create index if not exists payments_vehicle_week on public.payments (vehicle_id, week_due);
+-- When the manager shared the receipt on WhatsApp from the app.
+alter table public.payments add column if not exists shared_at timestamptz;
 
 create table if not exists public.expenses (
   id uuid primary key default gen_random_uuid(),
@@ -117,6 +121,22 @@ create table if not exists public.invites (
   created_at timestamptz not null default now(),
   foreign key (member_id, business_id) references public.members (id, business_id) on delete cascade
 );
+
+-- Sanity limits and the receipt rule. NOT VALID: rows saved before these rules
+-- existed are left alone; every new or changed row must follow them.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'payments_app_needs_receipt') then
+    alter table public.payments add constraint payments_app_needs_receipt
+      check (source <> 'app' or coalesce(receipt like 'storage:%', false)) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'payments_amount_limit') then
+    alter table public.payments add constraint payments_amount_limit check (amount <= 100000000) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'expenses_amount_limit') then
+    alter table public.expenses add constraint expenses_amount_limit check (amount <= 100000000) not valid;
+  end if;
+end $$;
 
 -- ── Helpers used by the access rules ────────────────────────────────────────
 -- security definer so they can read members without tripping members' own rules.
@@ -189,11 +209,16 @@ create policy "manager adds" on public.payments for insert
     public.manages_vehicle(vehicle_id)
     and recorded_by = public.my_member_id(business_id)
     and status = 'pending' and source = 'app' and confirmed_at is null
+    and receipt like 'storage:' || business_id || '/%'
   );
 drop policy if exists "manager edits own pending" on public.payments;
 create policy "manager edits own pending" on public.payments for update
   using (status = 'pending' and recorded_by = public.my_member_id(business_id))
-  with check (status = 'pending' and recorded_by = public.my_member_id(business_id) and public.manages_vehicle(vehicle_id));
+  with check (
+    status = 'pending' and source = 'app' and reference is null
+    and recorded_by = public.my_member_id(business_id) and public.manages_vehicle(vehicle_id)
+    and receipt like 'storage:' || business_id || '/%'
+  );
 drop policy if exists "manager removes own pending" on public.payments;
 create policy "manager removes own pending" on public.payments for delete
   using (status = 'pending' and recorded_by = public.my_member_id(business_id));
@@ -210,6 +235,7 @@ create policy "manager adds" on public.expenses for insert
     public.manages_vehicle(vehicle_id)
     and recorded_by = public.my_member_id(business_id)
     and status = 'pending'
+    and receipt like 'storage:' || business_id || '/%'
   );
 drop policy if exists "manager edits own pending" on public.expenses;
 create policy "manager edits own pending" on public.expenses for update
@@ -251,9 +277,11 @@ create trigger stamp_confirmation before insert or update on public.payments
 
 -- First sign-in for an owner: create the business, the owner, the first keke
 -- and its manager in one go. Returns the business id.
+drop function if exists public.create_business(text, text, text, text, text, date, bigint, bigint, text, text);
 create or replace function public.create_business(
   p_name text,
   p_owner_name text,
+  p_owner_phone text,
   p_payout_label text,
   p_vehicle_name text,
   p_plate text,
@@ -273,7 +301,8 @@ begin
     raise exception 'Sign in with your email first';
   end if;
   insert into businesses (name, payout_label) values (p_name, coalesce(p_payout_label, '')) returning id into b;
-  insert into members (business_id, user_id, name, role) values (b, auth.uid(), p_owner_name, 'owner');
+  insert into members (business_id, user_id, name, phone, role)
+    values (b, auth.uid(), p_owner_name, nullif(trim(p_owner_phone), ''), 'owner');
   if coalesce(trim(p_manager_name), '') <> '' then
     insert into members (business_id, name, phone, role)
       values (b, trim(p_manager_name), nullif(trim(p_manager_phone), ''), 'manager') returning id into m;
@@ -335,10 +364,84 @@ begin
   return inv.business_id;
 end $$;
 
-revoke all on function public.create_business(text, text, text, text, text, date, bigint, bigint, text, text) from public, anon;
+-- ── History of changes ──────────────────────────────────────────────────────
+-- Written only by the trigger below. There is no way for anyone, owner
+-- included, to edit or delete an entry through the app or the API.
+
+create table if not exists public.audit_log (
+  id bigint generated always as identity primary key,
+  business_id uuid not null,
+  table_name text not null,
+  row_id text not null,
+  action text not null check (action in ('insert', 'update', 'delete')),
+  actor_user uuid,
+  actor_member uuid,
+  old_row jsonb,
+  new_row jsonb,
+  at timestamptz not null default now()
+);
+create index if not exists audit_log_business_at on public.audit_log (business_id, at desc);
+alter table public.audit_log enable row level security;
+drop policy if exists "owner reads" on public.audit_log;
+create policy "owner reads" on public.audit_log for select using (public.is_owner(business_id));
+
+create or replace function public.log_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  r jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  b uuid := coalesce((r ->> 'business_id')::uuid, (r ->> 'id')::uuid);
+begin
+  if tg_op = 'UPDATE' and to_jsonb(old) = to_jsonb(new) then
+    return null;
+  end if;
+  -- Nothing to keep when the whole business is being deleted.
+  if not exists (select 1 from businesses where id = b) then
+    return null;
+  end if;
+  insert into audit_log (business_id, table_name, row_id, action, actor_user, actor_member, old_row, new_row)
+  values (b, tg_table_name, coalesce(r ->> 'id', r ->> 'vehicle_id'), lower(tg_op), auth.uid(), public.my_member_id(b),
+          case when tg_op <> 'INSERT' then to_jsonb(old) end,
+          case when tg_op <> 'DELETE' then to_jsonb(new) end);
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['businesses', 'members', 'vehicles', 'vehicle_costs', 'payments', 'expenses', 'waivers'] loop
+    execute format('drop trigger if exists log_change on public.%I', t);
+    execute format('create trigger log_change after insert or update or delete on public.%I
+                    for each row execute function public.log_change()', t);
+  end loop;
+end $$;
+
+-- ── Closing an account ──────────────────────────────────────────────────────
+-- Deletes the caller's sign-in. For an owner, also deletes their business and
+-- all its records. The app removes receipt photos first.
+create or replace function public.delete_account() returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  b uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in first';
+  end if;
+  for b in select business_id from members where user_id = auth.uid() and role = 'owner' loop
+    delete from businesses where id = b;
+    delete from audit_log where business_id = b;
+  end loop;
+  update members set user_id = null where user_id = auth.uid();
+  delete from auth.users where id = auth.uid();
+end $$;
+
+revoke all on function public.delete_account() from public, anon;
+grant execute on function public.delete_account() to authenticated;
+revoke all on function public.log_change() from public, anon, authenticated;
+
+revoke all on function public.create_business(text, text, text, text, text, text, date, bigint, bigint, text, text) from public, anon;
 revoke all on function public.create_invite(uuid) from public, anon;
 revoke all on function public.accept_invite(text) from public, anon;
-grant execute on function public.create_business(text, text, text, text, text, date, bigint, bigint, text, text) to authenticated;
+grant execute on function public.create_business(text, text, text, text, text, text, date, bigint, bigint, text, text) to authenticated;
 grant execute on function public.create_invite(uuid) to authenticated;
 grant execute on function public.accept_invite(text) to authenticated;
 grant execute on function public.invite_preview(text) to anon, authenticated;
@@ -347,6 +450,8 @@ grant select, insert, update, delete on
   public.businesses, public.members, public.vehicles, public.vehicle_costs,
   public.payments, public.expenses, public.waivers, public.invites
   to authenticated;
+grant select on public.audit_log to authenticated;
+revoke insert, update, delete, truncate on public.audit_log from authenticated, anon;
 
 -- ── Live updates and receipt photos (Supabase only) ─────────────────────────
 
@@ -369,13 +474,19 @@ end $$;
 do $$
 begin
   if exists (select 1 from pg_namespace where nspname = 'storage') then
-    insert into storage.buckets (id, name, public) values ('receipts', 'receipts', false)
-      on conflict (id) do nothing;
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+      values ('receipts', 'receipts', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+      on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+        allowed_mime_types = excluded.allowed_mime_types;
     execute 'drop policy if exists "keke receipts read" on storage.objects';
     execute $p$create policy "keke receipts read" on storage.objects for select to authenticated
       using (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid))$p$;
     execute 'drop policy if exists "keke receipts add" on storage.objects';
     execute $p$create policy "keke receipts add" on storage.objects for insert to authenticated
       with check (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid))$p$;
+    -- Only the owner can remove photos (used when closing the account).
+    execute 'drop policy if exists "keke receipts owner removes" on storage.objects';
+    execute $p$create policy "keke receipts owner removes" on storage.objects for delete to authenticated
+      using (bucket_id = 'receipts' and public.is_owner(((storage.foldername(name))[1])::uuid))$p$;
   end if;
 end $$;

@@ -1,4 +1,5 @@
-import { addDays, nextWeekday } from './dates';
+import { addDays, formatFull, nextWeekday } from './dates';
+import { naira } from './money';
 import type { Expense, ExpenseCategory, ISODate, Payment, Snapshot } from './types';
 
 /** A small deterministic random generator so the sample looks the same on every load. */
@@ -8,6 +9,28 @@ function seeded(seed: number) {
     s = (s * 1664525 + 1013904223) % 4294967296;
     return s / 4294967296;
   };
+}
+
+/** A plain, unbranded transfer receipt picture for the sample records. */
+export function sampleReceipt(amount: number, date: ISODate, ref: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="560" viewBox="0 0 360 560">
+<rect width="360" height="560" fill="#f2f4f7"/>
+<rect x="20" y="20" width="320" height="520" rx="18" fill="#fff"/>
+<circle cx="180" cy="100" r="34" fill="#1fa463"/>
+<path d="M164 100l11 11 22-22" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="170" font-family="Arial, sans-serif" font-size="18" fill="#555" text-anchor="middle">Transfer successful</text>
+<text x="180" y="218" font-family="Arial, sans-serif" font-size="36" font-weight="700" fill="#111" text-anchor="middle">${naira(amount)}</text>
+<line x1="44" y1="250" x2="316" y2="250" stroke="#e5e7eb" stroke-width="2"/>
+<g font-family="Arial, sans-serif" font-size="15">
+<text x="44" y="290" fill="#777">Date</text><text x="316" y="290" fill="#111" text-anchor="end">${formatFull(date)}, 18:04</text>
+<text x="44" y="330" fill="#777">To</text><text x="316" y="330" fill="#111" text-anchor="end">Sample Keke Business</text>
+<text x="44" y="370" fill="#777">Account</text><text x="316" y="370" fill="#111" text-anchor="end">0812 *** 4567</text>
+<text x="44" y="410" fill="#777">Reference</text><text x="316" y="410" fill="#111" text-anchor="end">${ref}</text>
+<text x="44" y="450" fill="#777">Status</text><text x="316" y="450" fill="#1fa463" text-anchor="end">Successful</text>
+</g>
+<text x="180" y="512" font-family="Arial, sans-serif" font-size="12" fill="#aaa" text-anchor="middle">Sample receipt</text>
+</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 export const SAMPLE_IDS = {
@@ -44,11 +67,12 @@ export function createSampleSnapshot(today: ISODate): Snapshot {
       paidOn,
       method: 'opay',
       note: null,
-      receipt: null,
+      receipt: sampleReceipt(amount, paidOn, `TRF${paidOn.replace(/-/g, '')}${String(n).padStart(3, '0')}`),
       status,
       recordedBy: manager,
       source: 'app',
       reference: null,
+      sharedAt: `${paidOn}T18:06:00.000Z`,
       confirmedAt: status === 'confirmed' ? `${paidOn}T19:30:00.000Z` : null,
       createdAt: `${paidOn}T18:00:00.000Z`,
     });

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, formatDuration, nextWeekday, weekday } from './dates';
-import { buildLedgers, buildPayback, buildVehicleLedger, monthlySummary, payableWeeks, rateFor, weekDueFor } from './ledger';
+import { describeChange } from './audit';
+import { buildLedgers, buildPayback, buildVehicleLedger, catchUpWeeks, monthlySummary, payableWeeks, rateFor, weekDueFor } from './ledger';
 import { naira, nairaShort, parseAmount } from './money';
 import { createSampleSnapshot } from './sample';
-import type { Expense, Payment, Vehicle, Waiver } from './types';
+import { type AuditEntry, type Expense, type Payment, receiptRequired, type Vehicle, type Waiver } from './types';
 
 const FIRST_DUE = '2026-10-03'; // a Saturday
 
@@ -40,6 +41,7 @@ function payment(weekDue: string, amount = 60_000, status: Payment['status'] = '
     recordedBy: 'm',
     source: 'app',
     reference: null,
+    sharedAt: null,
     confirmedAt: null,
     createdAt: `${paidOn}T00:00:00Z`,
   };
@@ -254,5 +256,54 @@ describe('sample data', () => {
     expect(p.progress).toBeGreaterThan(0.2);
     expect(p.progress).toBeLessThan(0.5);
     expect(monthlySummary([l], s.expenses).length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('catching up on past weeks', () => {
+  it('lists past weeks with nothing recorded', () => {
+    const l = ledger('2026-10-27', {
+      payments: [payment('2026-10-10')],
+      expenses: [expense('2026-10-15', 5_000, { deductedFromWeek: '2026-10-17', status: 'pending' })],
+      waivers: [{ id: 'w', businessId: 'b1', vehicleId: 'v1', weekDue: '2026-10-24', reason: null, createdAt: '' }],
+    });
+    // 3 Oct is empty; 10 Oct paid; 17 Oct has a deduction; 24 Oct excused; 31 Oct not over yet.
+    expect(catchUpWeeks(l).map((w) => w.due)).toEqual(['2026-10-03']);
+  });
+});
+
+describe('change history', () => {
+  const names = (id: string | null) => (id === 'm' ? 'Musa' : id === 'o' ? 'You' : 'Someone');
+  const entry = (table: string, action: AuditEntry['action'], before: object | null, after: object | null): AuditEntry => ({
+    id: '1',
+    table,
+    rowId: 'r',
+    action,
+    actorMemberId: action === 'insert' ? 'm' : 'o',
+    before: before as AuditEntry['before'],
+    after: after as AuditEntry['after'],
+    at: '2026-11-30T10:00:00Z',
+  });
+
+  it('says plainly who did what', () => {
+    const p = { amount: 60_000, weekDue: '2026-12-05', status: 'pending', sharedAt: null };
+    expect(describeChange(entry('payments', 'insert', null, p), names)).toBe('Musa recorded ₦60,000 for the week due Sat 5 Dec');
+    expect(describeChange(entry('payments', 'update', p, { ...p, status: 'confirmed' }), names)).toBe(
+      'You confirmed ₦60,000 for the week due Sat 5 Dec',
+    );
+    expect(describeChange(entry('payments', 'update', p, { ...p, amount: 50_000 }), names)).toBe(
+      'You changed a payment from ₦60,000 to ₦50,000',
+    );
+    expect(describeChange(entry('payments', 'delete', p, null), names)).toBe('You deleted a payment of ₦60,000 for the week due Sat 5 Dec');
+    expect(describeChange(entry('vehicles', 'update', { name: 'K', rates: [{ amount: 60_000 }] }, { name: 'K', rates: [{ amount: 60_000 }, { amount: 70_000 }] }), names)).toBe(
+      'You changed the weekly amount to ₦70,000',
+    );
+  });
+});
+
+describe('receipts', () => {
+  it('are required only for payments the manager records', () => {
+    expect(receiptRequired('app')).toBe(true);
+    expect(receiptRequired('owner')).toBe(false);
+    expect(receiptRequired('auto')).toBe(false);
   });
 });

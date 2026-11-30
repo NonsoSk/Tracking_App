@@ -34,6 +34,9 @@ interface AppValue {
   toast(message: string, tone?: Toast['tone'], action?: Toast['action']): void;
   toasts: Toast[];
   dismissToast(id: number): void;
+  /** Set by first-time setup when the keke was already running, to open "past weeks" next. */
+  catchUpPrompt: boolean;
+  setCatchUpPrompt(v: boolean): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -63,6 +66,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Member | null>(null);
   const [today, setToday] = useState(todayISO());
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [catchUpPrompt, setCatchUpPrompt] = useState(false);
   const toastId = useRef(0);
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -165,8 +169,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       toasts,
       dismissToast,
+      catchUpPrompt,
+      setCatchUpPrompt,
     };
-  }, [backend, phase, error, snapshot, me, today, reload, run, toast, toasts, dismissToast]);
+  }, [backend, phase, error, snapshot, me, today, reload, run, toast, toasts, dismissToast, catchUpPrompt]);
 
   if (!value) return null;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

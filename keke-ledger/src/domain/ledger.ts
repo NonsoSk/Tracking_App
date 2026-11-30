@@ -444,3 +444,14 @@ function blankWeek(vehicle: Vehicle, index: number, today: ISODate): Week {
     deductions: [],
   };
 }
+
+/**
+ * Past weeks with nothing recorded at all: no payment, no expense taken from
+ * the week's money, not excused. These are the weeks an owner who ran the
+ * business before using the app can fill in at once.
+ */
+export function catchUpWeeks(ledger: VehicleLedger): Week[] {
+  return ledger.weeks.filter(
+    (w) => w.overdue && !w.waived && w.payments.length === 0 && w.deductions.length === 0,
+  );
+}

@@ -3,13 +3,14 @@ import { useEffect, useState } from 'react';
 import { useApp } from './data/AppContext';
 import { useLedgers } from './data/hooks';
 import { ManagerHome } from './screens/manager/ManagerHome';
+import { CatchUp } from './screens/owner/CatchUp';
 import { MoneyTab } from './screens/owner/MoneyTab';
 import { OwnerHome } from './screens/owner/OwnerHome';
 import { ProfitTab } from './screens/owner/ProfitTab';
 import { SettingsTab } from './screens/owner/SettingsTab';
 import { WeeksTab } from './screens/owner/WeeksTab';
 import { SetupWizard } from './screens/start/SetupWizard';
-import { Join, Welcome } from './screens/start/Welcome';
+import { Join, NewPassword, Welcome } from './screens/start/Welcome';
 import { KekeLogo } from './ui/KekeMark';
 import { Toasts } from './ui/Toasts';
 
@@ -32,6 +33,11 @@ function readJoinCode(): string | null {
 
 function OwnerApp() {
   const [tab, setTab] = useState<Tab>('home');
+  const { catchUpPrompt, setCatchUpPrompt } = useApp();
+  const [catchUp, setCatchUp] = useState<'welcome' | 'open' | null>(catchUpPrompt ? 'welcome' : null);
+  useEffect(() => {
+    if (catchUpPrompt) setCatchUpPrompt(false);
+  }, [catchUpPrompt, setCatchUpPrompt]);
   const ledgers = useLedgers();
   const pending = ledgers.reduce((s, l) => s + l.pendingPayments.length + l.pendingExpenses.length, 0);
   useEffect(() => {
@@ -40,10 +46,11 @@ function OwnerApp() {
   return (
     <div className="app with-tabs">
       {tab === 'home' && <OwnerHome onOpenTab={setTab} />}
-      {tab === 'weeks' && <WeeksTab />}
+      {tab === 'weeks' && <WeeksTab onCatchUp={() => setCatchUp('open')} />}
       {tab === 'money' && <MoneyTab />}
       {tab === 'profit' && <ProfitTab />}
-      {tab === 'settings' && <SettingsTab />}
+      {tab === 'settings' && <SettingsTab onCatchUp={() => setCatchUp('open')} />}
+      {catchUp && <CatchUp welcome={catchUp === 'welcome'} onClose={() => setCatchUp(null)} />}
       <nav className="tabbar" aria-label="Main">
         {TABS.map(({ id, label, Icon }) => (
           <button key={id} className="tab" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
@@ -60,8 +67,16 @@ function OwnerApp() {
 }
 
 export function App() {
-  const { phase, me, error, reload } = useApp();
+  const { phase, me, error, reload, cloud } = useApp();
   const [joinCode, setJoinCode] = useState(readJoinCode);
+  const [recovering, setRecovering] = useState(() => cloud?.recovering ?? false);
+  useEffect(() => {
+    if (!cloud) return;
+    const off = cloud.onRecovery(() => setRecovering(true));
+    return () => {
+      off();
+    };
+  }, [cloud]);
   const clearJoin = () => {
     setJoinCode(null);
     try {
@@ -74,7 +89,9 @@ export function App() {
   };
 
   let body;
-  if (joinCode && phase !== 'loading' && !(phase === 'ready' && me?.role === 'owner')) {
+  if (recovering) {
+    body = <NewPassword onDone={() => setRecovering(false)} />;
+  } else if (joinCode && phase !== 'loading' && !(phase === 'ready' && me?.role === 'owner')) {
     body = <Join code={joinCode} onDone={clearJoin} />;
   } else if (phase === 'loading') {
     body = (

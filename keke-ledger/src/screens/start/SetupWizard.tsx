@@ -2,7 +2,6 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
 import { friendlyError, useApp } from '../../data/AppContext';
 import { formatLong, nextWeekday, WEEKDAYS, weekday } from '../../domain/dates';
-import { buildLedgers } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { ISODate } from '../../domain/types';
 import { AmountInput } from '../../ui/AmountInput';
@@ -12,10 +11,11 @@ const DAYS = [6, 0, 5, 1];
 
 /** Three short steps: you, your keke, who sends the money. */
 export function SetupWizard({ onBack }: { onBack?: () => void }) {
-  const { backend, today, reload } = useApp();
+  const { backend, today, reload, setCatchUpPrompt } = useApp();
   const [step, setStep] = useState(0);
   const [businessName, setBusinessName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [ownerPhone, setOwnerPhone] = useState('');
   const [vehicleName, setVehicleName] = useState('Keke 1');
   const [plate, setPlate] = useState('');
   const [weekly, setWeekly] = useState<number | null>(60_000);
@@ -24,7 +24,6 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
   const [managerName, setManagerName] = useState('');
   const [managerPhone, setManagerPhone] = useState('');
   const [payout, setPayout] = useState('');
-  const [backfill, setBackfill] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const inPast = firstDue < today;
@@ -43,6 +42,7 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
       await backend.setup({
         businessName,
         ownerName,
+        ownerPhone,
         payoutLabel: payout,
         vehicleName,
         plate,
@@ -52,20 +52,8 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
         managerName,
         managerPhone,
       });
-      if (inPast && backfill) {
-        // Mark weeks already behind us as paid in full, so the history starts right.
-        const r = await backend.load();
-        if (r.status === 'ready') {
-          const [l] = buildLedgers(r.snapshot, today);
-          for (const w of l?.weeks.filter((x) => x.overdue) ?? []) {
-            await backend.addPayment(
-              { vehicleId: l.vehicle.id, weekDue: w.due, amount: w.expected, paidOn: w.due, method: 'opay', note: 'Added at setup', receipt: null, status: 'confirmed', source: 'owner' },
-              r.me,
-              r.snapshot.business.id,
-            );
-          }
-        }
-      }
+      // Already running: ask about the weeks before today next.
+      if (inPast) setCatchUpPrompt(true);
       await reload();
     } catch (e) {
       setError(friendlyError(e));
@@ -108,6 +96,19 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
                 <input id="s-owner" className="input" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="e.g. Ada" maxLength={60} />
                 <span className="hint">Your manager sees this name.</span>
               </div>
+              <div className="field">
+                <label htmlFor="s-owner-phone">Your WhatsApp number</label>
+                <input
+                  id="s-owner-phone"
+                  className="input"
+                  inputMode="tel"
+                  value={ownerPhone}
+                  onChange={(e) => setOwnerPhone(e.target.value)}
+                  placeholder="0812 000 0000"
+                  maxLength={20}
+                />
+                <span className="hint">Receipts from your manager come here.</span>
+              </div>
             </>
           )}
 
@@ -142,13 +143,9 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
                 </span>
               </div>
               {inPast && (
-                <label className="toggle-row">
-                  <div className="grow">
-                    <b>Mark the weeks before today as paid</b>
-                    <div className="small muted">You can change any week later.</div>
-                  </div>
-                  <input type="checkbox" className="switch" checked={backfill} onChange={(e) => setBackfill(e.target.checked)} />
-                </label>
+                <p className="small" style={{ color: 'var(--wait)' }}>
+                  Next, you’ll fill in what happened in the weeks before today, all on one screen. No receipts needed for those.
+                </p>
               )}
               <AmountInput label="What did it cost to get the keke on the road?" value={cost} onChange={setCost} />
               <span className="hint small muted" style={{ marginTop: -6 }}>
