@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers } from '../../data/hooks';
-import { daysBetween, formatDuration, formatFull, formatMonthShort, formatMonthYear } from '../../domain/dates';
+import { daysBetween, formatDuration, formatFull, formatMonthYear } from '../../domain/dates';
 import { buildPayback, monthlySummary } from '../../domain/ledger';
 import { naira, nairaShort } from '../../domain/money';
-import { PaybackChart, ProgressRing } from '../../ui/charts';
+import { PaybackChart, WeeklyBars } from '../../ui/charts';
 import { TopBar } from '../TopBar';
 import { VehicleChips } from './OwnerHome';
 
@@ -27,88 +27,70 @@ export function ProfitTab() {
   const settledWeeks = active.reduce((s, l) => s + l.weeks.filter((w) => w.overdue || w.status === 'paid').length, 0);
   const paidWeeks = active.reduce((s, l) => s + l.counts.paid, 0);
   const onTime = active.reduce((s, l) => s + l.counts.paid - l.counts.late, 0);
-  const behindPlan =
-    p.plannedBreakEven && p.breakEvenDate ? Math.round(daysBetween(p.plannedBreakEven, p.breakEvenDate) / 7) : null;
+  const behindPlan = p.plannedBreakEven && p.breakEvenDate ? Math.round(daysBetween(p.plannedBreakEven, p.breakEvenDate) / 7) : null;
+  const pct = Math.round(Math.max(0, p.progress) * 100);
 
   return (
     <>
-      <TopBar title="Profit" eyebrow="Is the keke paying for itself?" />
+      <TopBar title="Profit" eyebrow="Payback and performance" />
       <div className="screen">
         <VehicleChips ledgers={ledgers} value={sel} onChange={setSel} />
 
-        <section className="hero">
-          <div className="payback">
-            <div style={{ background: 'var(--surface)', borderRadius: '50%', padding: 4 }}>
-              <ProgressRing value={p.progress} size={120} />
-            </div>
-            <div className="text">
-              <span className="eyebrow">{p.recovered ? 'In profit' : 'Paid back'}</span>
-              <span className="hero-amount" style={{ fontSize: 34 }}>
-                {p.recovered ? naira(p.profit) : nairaShort(Math.max(0, p.net))}
-              </span>
-              <span className="hero-sub">
-                {p.recovered
-                  ? `profit on top of the ${nairaShort(p.investment)} the keke cost`
-                  : `of the ${nairaShort(p.investment)} you spent. ${nairaShort(p.remaining)} to go.`}
-              </span>
+        <section className="card">
+          <div>
+            <div className="summary-label">{p.recovered ? 'Profit so far' : 'Recovered so far'}</div>
+            <div className="summary-amount">
+              {p.recovered ? naira(p.profit) : naira(Math.max(0, p.net))}
+              {!p.recovered && p.investment > 0 && <span className="of"> of {naira(p.investment)}</span>}
             </div>
           </div>
-          <div className="hero-divider" />
-          <p style={{ fontSize: 16 }}>
-            {p.recovered ? (
-              <>
-                The keke paid for itself{p.recoveredOn ? ` in the week of ${formatFull(p.recoveredOn)}` : ''}. Everything it makes now is profit.
-              </>
-            ) : p.breakEvenDate ? (
-              <>
-                At the pace of the last few weeks, you’ll have your money back by <b style={{ color: 'var(--keke)' }}>{formatMonthYear(p.breakEvenDate)}</b>, in{' '}
-                {formatDuration(p.weeksLeft!)}.
-              </>
-            ) : p.investment === 0 ? (
-              <>Add what the keke cost in Settings to see when it pays for itself.</>
-            ) : (
-              <>Spending is higher than income right now, so there’s no payback date yet.</>
-            )}
-          </p>
-          {p.paceBasis === 'plan' && !p.recovered && (
-            <p className="hero-sub">This is based on the weekly amount until the first weeks are paid.</p>
+          {p.investment > 0 && (
+            <>
+              <div className="progress">
+                <i className={`fill${p.recovered ? ' done' : ''}`} style={{ width: `${Math.min(100, pct)}%` }} />
+              </div>
+              <div className="progress-meta">
+                <span>{Math.min(100, pct)}% recovered</span>
+                <span>{p.recovered ? 'Fully paid back' : `${naira(p.remaining)} to go`}</span>
+              </div>
+            </>
           )}
+          <p className="small" style={{ color: 'var(--ink-2)' }}>
+            {p.recovered
+              ? `The keke paid for itself${p.recoveredOn ? ` in the week of ${formatFull(p.recoveredOn)}` : ''}. Everything it makes now is profit.`
+              : p.breakEvenDate
+                ? `At the pace of recent weeks, fully recovered by ${formatMonthYear(p.breakEvenDate)}, in ${formatDuration(p.weeksLeft!)}.`
+                : p.investment === 0
+                  ? 'Add what the keke cost in Settings to see when it pays for itself.'
+                  : 'Spending is higher than income right now, so there’s no payback date yet.'}
+            {p.paceBasis === 'plan' && !p.recovered ? ' Based on the weekly amount until the first weeks are paid.' : ''}
+          </p>
         </section>
 
         {single && (
-          <div className="timeline">
-            <div>
-              <span className="muted">Started</span>
-              <b>{p.startDate ? formatFull(p.startDate) : '—'}</b>
-            </div>
-            <div>
-              <span className="muted">If every week was paid</span>
-              <b>{p.plannedBreakEven ? `${formatMonthShort(p.plannedBreakEven)} ${p.plannedBreakEven.slice(0, 4)}` : '—'}</b>
-            </div>
-            <div>
-              <span className="muted">{p.recovered ? 'Paid back' : 'Expected now'}</span>
-              <b>
-                {p.recovered && p.recoveredOn
-                  ? `${formatMonthShort(p.recoveredOn)} ${p.recoveredOn.slice(0, 4)}`
-                  : p.breakEvenDate
-                    ? `${formatMonthShort(p.breakEvenDate)} ${p.breakEvenDate.slice(0, 4)}`
-                    : '—'}
-              </b>
-            </div>
-          </div>
-        )}
-        {behindPlan !== null && behindPlan > 0 && !p.recovered && (
-          <p className="small muted" style={{ padding: '0 4px' }}>
-            Missed weeks and spending have pushed payback back by {formatDuration(behindPlan)}.
-          </p>
-        )}
-
-        {single && cumulative.length > 1 && (
-          <section className="card">
-            <div className="card-head">
-              <h2>Money kept so far</h2>
-            </div>
-            <PaybackChart points={cumulative} target={single.vehicle.purchaseCost} />
+          <section className="card tight">
+            <dl className="details" style={{ margin: 0 }}>
+              <div>
+                <dt>First payment</dt>
+                <dd>{p.startDate ? formatFull(p.startDate) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Payback if every week is paid</dt>
+                <dd>{p.plannedBreakEven ? formatMonthYear(p.plannedBreakEven) : '—'}</dd>
+              </div>
+              <div>
+                <dt>{p.recovered ? 'Paid back in' : 'Expected payback'}</dt>
+                <dd>
+                  {p.recovered && p.recoveredOn ? formatMonthYear(p.recoveredOn) : p.breakEvenDate ? formatMonthYear(p.breakEvenDate) : '—'}
+                </dd>
+              </div>
+              {behindPlan !== null && behindPlan > 0 && !p.recovered && (
+                <div>
+                  <dt>Delay from missed weeks and spending</dt>
+                  <dd style={{ color: 'var(--neg)' }}>{formatDuration(behindPlan)}</dd>
+                </div>
+              )}
+            </dl>
           </section>
         )}
 
@@ -134,18 +116,37 @@ export function ProfitTab() {
           </div>
         </div>
 
+        {single && cumulative.length > 1 && (
+          <section className="card">
+            <div className="card-head">
+              <h2>Recovered over time</h2>
+            </div>
+            <PaybackChart points={cumulative} target={single.vehicle.purchaseCost} />
+          </section>
+        )}
+
+        {single && single.weeklyNet.length > 1 && (
+          <section className="card">
+            <div className="card-head">
+              <h2>Kept each week</h2>
+              <span className="small muted">after expenses</span>
+            </div>
+            <WeeklyBars points={single.weeklyNet} />
+          </section>
+        )}
+
         {months.length > 0 && (
           <section className="card">
             <div className="card-head">
-              <h2>Month by month</h2>
+              <h2>Monthly statement</h2>
             </div>
             <div className="table-wrap">
               <table className="months">
                 <thead>
                   <tr>
                     <th>Month</th>
-                    <th>In</th>
-                    <th>Spent</th>
+                    <th>Received</th>
+                    <th>Expenses</th>
                     <th>Kept</th>
                   </tr>
                 </thead>

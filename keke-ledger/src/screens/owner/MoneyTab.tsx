@@ -72,7 +72,7 @@ export function MoneyTab() {
           <div className="card-head">
             <div>
               <div className="small muted">Spent so far</div>
-              <div className="hero-amount" style={{ fontSize: 34 }}>
+              <div className="summary-amount">
                 {naira(total)}
               </div>
             </div>

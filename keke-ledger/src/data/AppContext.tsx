@@ -2,11 +2,11 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { CLOUD, SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { todayISO } from '../domain/dates';
 import type { ISODate, Member, Snapshot } from '../domain/types';
-import { type Backend, OfflineError } from './backend';
+import { type Backend, DUPLICATE_RECEIPT, OfflineError } from './backend';
 import type { CloudBackend } from './cloudBackend';
 import { DemoBackend } from './demoBackend';
 
-export type Phase = 'loading' | 'signed-out' | 'no-business' | 'ready' | 'error';
+export type Phase = 'loading' | 'signed-out' | 'no-business' | 'needs-mfa' | 'ready' | 'error';
 
 export interface Toast {
   id: number;
@@ -55,6 +55,9 @@ export function friendlyError(e: unknown): string {
   if (/invalid login credentials/i.test(msg)) return 'That email and password don’t match. Check them and try again.';
   if (/failed to fetch|networkerror|load failed/i.test(msg)) return 'No internet connection. Check your data or Wi-Fi and try again.';
   if (/row-level security|permission denied/i.test(msg)) return 'You don’t have permission to do that. Ask the owner.';
+  if (/receipt_hash/i.test(msg)) return DUPLICATE_RECEIPT;
+  if (/payments_business_id_reference_key|duplicate key.*reference/i.test(msg)) return 'That bank alert was already used for another payment.';
+  if (/invalid totp code|invalid mfa|code.*(invalid|expired)/i.test(msg)) return 'That code didn’t work. Use the newest 6-digit code from your authenticator app.';
   return msg;
 }
 

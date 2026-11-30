@@ -20,7 +20,7 @@ Weekly keke remittances, receipts, repairs and profit for owners and managers.
 Keke Ledger keeps the books for your keke business, so you always know who paid, what was spent and when your keke will have paid for itself.
 
 FOR THE MANAGER: ONE TAP
-After sending the weekly money in OPay, your manager opens the app and taps one big button: "I have sent ₦60,000". The amount, date and week are filled in already. He adds the receipt (a screenshot or a photo), then sends it to you on WhatsApp, photo and message together. No forms, no typing.
+After sending the weekly money, your manager opens the app and taps one button: "I have sent ₦60,000". The amount, date and week are filled in already. He adds the receipt (a screenshot or a photo), then shares it to you on WhatsApp, photo and message together. No forms, no typing.
 
 FOR THE OWNER: EVERYTHING IN VIEW
 • See each payment with its receipt, and confirm it once you see the money in OPay
@@ -33,8 +33,12 @@ FOR THE OWNER: EVERYTHING IN VIEW
 ALREADY RUNNING? CATCH UP IN MINUTES
 Fill in all your past weeks on one screen. Every week starts as "Paid"; change only the ones that weren't. No receipts needed for past weeks.
 
+CONFIRM IN TWO TAPS
+Share a credit alert from your SMS or OPay notification into the app. It reads the amount, sender and description, finds the matching remittance and confirms it. The same alert can't be used twice.
+
 HARD TO CHEAT, EASY TO TRUST
-• Your manager can't confirm his own payments or see your profit
+• App PIN and fingerprint unlock, and two-step sign-in for owners
+• Your manager can't confirm his own payments, reuse an old receipt, or see your profit
 • Every change is written to a history that nobody can edit or delete
 • A lost phone can be signed out in one tap
 • Works on cheap Android phones and without internet; it sends when the signal comes back
@@ -54,7 +58,7 @@ Add more kekes and more managers whenever you're ready. Works for okadas, minibu
 |---|---|
 | App icon 512×512 | `public/icon-512.png` |
 | Feature graphic 1024×500 | `store/feature-graphic.png` |
-| Phone screenshots 1170×2340 | `public/screenshots/1-manager-pay.png` … `5-past-weeks.png` |
+| Phone screenshots 1170×2340 | `public/screenshots/1-manager-pay.png` … `6-past-weeks.png` |
 
 ## Data safety answers
 

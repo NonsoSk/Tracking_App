@@ -98,6 +98,16 @@ end $$;
 insert into payments (business_id, vehicle_id, week_due, amount, paid_on, recorded_by, receipt)
   values (:'biz', :'vehicle', '2026-10-03', 60000, '2026-10-03', public.my_member_id(:'biz'), 'storage:' || :'biz' || '/r1.jpg');
 
+-- The same receipt photo can't back a second payment.
+update payments set receipt_hash = 'abc123';
+do $$ begin
+  insert into payments (business_id, vehicle_id, week_due, amount, paid_on, recorded_by, receipt, receipt_hash)
+    values (current_setting('test.biz')::uuid, current_setting('test.vehicle')::uuid, '2026-10-10', 60000, '2026-10-10',
+            public.my_member_id(current_setting('test.biz')::uuid), 'storage:' || current_setting('test.biz') || '/r2.jpg', 'abc123');
+  raise exception 'a receipt was used twice';
+exception when unique_violation then null;
+end $$;
+
 -- Then shares it on WhatsApp.
 update payments set shared_at = now();
 do $$ begin
@@ -215,6 +225,35 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 
+-- ── Two-step sign-in ──
+reset role;
+insert into auth.mfa_factors (user_id, status) values (:owner, 'verified');
+set role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :owner, 'aal', 'aal1')::text, false) as claims \gset
+do $$ begin
+  assert (select count(*) from businesses) = 0, 'password alone shows nothing once two-step is on';
+  assert (select count(*) from payments) = 0, 'no payments without the code';
+  assert (select count(*) from audit_log) = 0, 'no history without the code';
+end $$;
+do $$ begin
+  update businesses set name = 'Hijacked';
+  perform public.create_invite((select id from members limit 1));
+  raise exception 'invite made without the code';
+exception when raise_exception then
+  if sqlerrm not like 'Only the owner can invite%' then raise; end if;
+end $$;
+do $$ begin
+  perform public.delete_account();
+  raise exception 'account deleted without the code';
+exception when raise_exception then
+  if sqlerrm not like 'Enter your two-step%' then raise; end if;
+end $$;
+select set_config('request.jwt.claims', json_build_object('sub', :owner, 'aal', 'aal2')::text, false) as claims \gset
+do $$ begin
+  assert (select count(*) from businesses) = 1, 'with the code the owner sees everything';
+  assert (select name from businesses) = 'Ada Keke', 'nothing changed without the code';
+end $$;
+
 -- ── Signing out the manager's phone ──
 update members set user_id = null where role = 'manager';
 select set_config('request.jwt.claims', json_build_object('sub', :manager, 'is_anonymous', true)::text, false) as claims \gset
@@ -223,7 +262,7 @@ do $$ begin
 end $$;
 
 -- ── Closing the owner's account deletes the business ──
-select set_config('request.jwt.claims', json_build_object('sub', :owner)::text, false) as claims \gset
+select set_config('request.jwt.claims', json_build_object('sub', :owner, 'aal', 'aal2')::text, false) as claims \gset
 do $$ begin perform public.delete_account(); end $$;
 reset role;
 do $$ begin

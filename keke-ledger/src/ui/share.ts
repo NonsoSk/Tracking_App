@@ -46,3 +46,32 @@ export function whatsappLink(phone: string | null, text: string): string {
   const intl = digits.startsWith('0') ? `234${digits.slice(1)}` : digits;
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
 }
+
+type ClaudeHost = { use?: (name: string) => Promise<unknown> };
+type Downloads = { save: (r: { filename: string; data: Blob }) => Promise<unknown> };
+
+/**
+ * Saves the photo to the phone so it can be attached by hand. Inside the
+ * shareable preview page this goes through the page's own download prompt
+ * (on the Claude iPhone app it opens the share sheet).
+ */
+export async function savePhoto(blob: Blob, filename: string, preview: boolean): Promise<boolean> {
+  if (preview) {
+    const host = (window as unknown as { claude?: ClaudeHost }).claude;
+    const downloads = (await host?.use?.('downloads').catch(() => null)) as Downloads | null;
+    if (!downloads) return false;
+    try {
+      await downloads.save({ filename, data: blob });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
+}

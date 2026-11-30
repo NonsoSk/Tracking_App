@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, Hourglass, MessageCircle, PartyPopper, Plus, Send, TriangleAlert, Wrench, X } from 'lucide-react';
+import { Banknote, CircleCheck, CircleHelp, Copy, MessageCircle, TriangleAlert, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers } from '../../data/hooks';
@@ -6,18 +6,18 @@ import { formatLong, formatRelative, formatShort } from '../../domain/dates';
 import { payableWeeks } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { ISODate, Payment } from '../../domain/types';
-import { CATEGORIES, Empty, greeting, Money, StatusPill } from '../../ui/bits';
-import { KekeArt } from '../../ui/KekeMark';
+import { CATEGORIES, Empty, greeting, StatusPill } from '../../ui/bits';
 import { ReceiptThumb } from '../../ui/Receipt';
 import { Sheet } from '../../ui/Sheet';
+import { SecuritySettings } from '../../security/SecuritySettings';
 import { ExpenseSheet } from '../ExpenseSheet';
-import { TopBar } from '../TopBar';
+import { HomeBand } from '../TopBar';
 import { PayFlow } from './PayFlow';
 
 type FlowState = { weekDue?: ISODate; amount?: number; editAmount?: boolean; resume?: Payment } | null;
 
 export function ManagerHome() {
-  const { me, snapshot, today } = useReady();
+  const { me, snapshot, today, toast } = useReady();
   const ledgers = useLedgers();
   const [idx, setIdx] = useState(0);
   const ledger = ledgers[Math.min(idx, ledgers.length - 1)];
@@ -28,17 +28,29 @@ export function ManagerHome() {
   const ownerName = owner?.name && owner.name !== 'Owner' ? owner.name : 'your boss';
   const OwnerName = ownerName[0].toUpperCase() + ownerName.slice(1);
   const payTo = snapshot.business.payoutLabel;
+  const accountDigits = payTo.replace(/[^\d*]/g, '');
+
+  const band = (
+    <HomeBand
+      hello={`${greeting()}, ${me.name}`}
+      name={snapshot.business.name}
+      avatar={me.name}
+      right={
+        <button className="icon-btn" aria-label="Help and security" onClick={() => setHelpOpen(true)}>
+          <CircleHelp />
+        </button>
+      }
+    />
+  );
 
   if (!ledger) {
     return (
       <>
-        <TopBar eyebrow={greeting()} title={`Hello, ${me.name}`} />
-        <div className="screen">
-          <div className="card">
-            <Empty icon={<Wrench />}>
-              {snapshot.business.name} hasn’t linked you to a keke yet. Ask {ownerName} to choose you as the manager in Settings.
-            </Empty>
-          </div>
+        {band}
+        <div className="summary">
+          <Empty icon={<Wrench />}>
+            {snapshot.business.name} hasn’t linked you to a keke yet. Ask {ownerName} to choose you as the manager in Settings.
+          </Empty>
         </div>
       </>
     );
@@ -46,10 +58,12 @@ export function ManagerHome() {
 
   const focus = ledger.focusWeek;
   const payable = payableWeeks(ledger, today);
-  const target = payable[0];
+  // The main panel is about this week (or the next one once this week is sent).
+  // Older unpaid weeks are listed under Outstanding.
+  const target = payable.find((w) => !w.overdue) ?? payable[0];
   const behind = ledger.weeks.filter((w) => w.overdue && w.remaining > 0).reverse();
   const settled = focus && (focus.status === 'paid' || focus.status === 'waived') && focus.remaining === 0;
-  const waiting = focus?.status === 'awaiting';
+  const done = Boolean(focus && focus.remaining === 0 && (settled || focus.status === 'awaiting'));
   const amount = target?.remaining ?? 0;
   const mine = ledger.weeks
     .flatMap((w) => w.payments)
@@ -63,16 +77,77 @@ export function ManagerHome() {
 
   return (
     <>
-      <TopBar
-        eyebrow={`${greeting()}, ${me.name}`}
-        title={snapshot.business.name}
-        right={
-          <button className="icon-btn" aria-label="How this works" onClick={() => setHelpOpen(true)}>
-            <CircleHelp />
+      {band}
+
+      <section className="summary" aria-label="This week">
+        <div className="card-head">
+          <div className="summary-label">{done ? 'This week' : focus ? 'Due this week' : 'First payment'}</div>
+          {focus && <StatusPill status={focus.status} manager />}
+        </div>
+        {done ? (
+          <div>
+            <div className="summary-amount" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <CircleCheck size={26} color="var(--pos)" />
+              {settled ? (focus.status === 'waived' ? 'Excused' : 'Paid') : 'Sent'}
+            </div>
+            <p className="muted small" style={{ marginTop: 4 }}>
+              {settled ? `${naira(focus.covered)} confirmed by ${OwnerName}.` : `Waiting for ${ownerName} to confirm.`} Next payment due{' '}
+              {formatLong(ledger.nextDue)}.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div>
+              <div className="summary-amount">
+                {naira(amount)}
+                {target && target.remaining < target.expected && <span className="of"> left of {naira(target.expected)}</span>}
+              </div>
+              {target && (
+                <p className="muted small" style={{ marginTop: 2 }}>
+                  Due {formatLong(target.due)}
+                  {target.due >= today ? ` (${formatRelative(target.due, today)})` : ''}
+                </p>
+              )}
+            </div>
+            {payTo && (
+              <div className="details">
+                <div>
+                  <span className="k">Pay to</span>
+                  <span className="v" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {payTo}
+                    {/\d{6,}/.test(accountDigits.replace(/\*/g, '')) && (
+                      <button
+                        className="eye"
+                        aria-label="Copy account number"
+                        onClick={() =>
+                          navigator.clipboard.writeText(accountDigits.replace(/\*/g, '')).then(
+                            () => toast('Account number copied'),
+                            () => toast('Press and hold to copy', 'info'),
+                          )
+                        }
+                      >
+                        <Copy />
+                      </button>
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        {!done && target && (
+          <button className="btn btn-primary btn-block btn-lg" onClick={() => setFlow({ weekDue: target.due, amount })}>
+            I have sent {naira(amount)}
           </button>
-        }
-      />
-      <div className="screen">
+        )}
+        {done && target && (
+          <button className="btn btn-soft btn-block" onClick={() => setFlow({ weekDue: target.due, amount: target.remaining })}>
+            Pay the next week early
+          </button>
+        )}
+      </section>
+
+      <div className="screen" style={{ paddingTop: 16 }}>
         {ledgers.length > 1 && (
           <div className="chips">
             {ledgers.map((l, i) => (
@@ -89,181 +164,142 @@ export function ManagerHome() {
               <div className="icon-badge bad">
                 <TriangleAlert />
               </div>
-              <div className="grow" style={{ flex: 1 }}>
+              <div className="grow">
                 <b>Not finished</b>
                 <div className="small">
-                  {naira(p.amount)} for {formatShort(p.weekDue)} hasn’t been sent to {ownerName} on WhatsApp yet.
+                  The receipt for {naira(p.amount)} ({formatShort(p.weekDue)}) hasn’t been sent to {ownerName} on WhatsApp.
                 </div>
               </div>
             </div>
-            <button className="btn btn-good" onClick={() => setFlow({ resume: p })}>
-              <MessageCircle /> Finish: send on WhatsApp
+            <button className="btn btn-dark" onClick={() => setFlow({ resume: p })}>
+              <MessageCircle /> Send it now
             </button>
           </div>
         ))}
 
-        <section className="hero" aria-label="This week">
-          <KekeArt className="hero-art" />
-          <div className="hero-row">
-            <span className="eyebrow">{focus ? 'This week' : 'First payment'}</span>
-            {focus && <StatusPill status={focus.status} manager />}
-          </div>
-
-          {settled ? (
-            <>
-              <div className="hero-amount" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <PartyPopper size={40} color="var(--keke)" /> All done
-              </div>
-              <p className="hero-sub">
-                {focus.status === 'waived' ? 'This week was excused.' : `Thank you! ${naira(focus.covered)} confirmed.`} Next payment is due{' '}
-                <b style={{ color: 'var(--hero-ink)' }}>{formatLong(ledger.nextDue)}</b>.
-              </p>
-            </>
-          ) : waiting && amount === 0 ? (
-            <>
-              <div className="hero-amount num">{naira(focus.pending + focus.deductedPending + focus.covered)}</div>
-              <p className="hero-sub">Sent with the receipt. {OwnerName} will confirm once it shows in OPay. Nothing else to do.</p>
-            </>
-          ) : (
-            <>
-              <div className="hero-amount num">
-                {naira(amount)}
-                {target && target.remaining < target.expected && <span className="of"> left of {naira(target.expected)}</span>}
-              </div>
-              <p className="hero-sub">
-                Due <b style={{ color: 'var(--hero-ink)' }}>{target ? formatLong(target.due) : ''}</b>
-                {target && ` (${formatRelative(target.due, today)})`}
-                {payTo ? (
-                  <>
-                    <br />
-                    Send to <b style={{ color: 'var(--hero-ink)' }}>{payTo}</b>
-                  </>
-                ) : null}
-              </p>
-            </>
-          )}
-
-          {!settled && !(waiting && amount === 0) && target && (
-            <button className="btn btn-primary btn-xl btn-block" onClick={() => setFlow({ weekDue: target.due, amount })}>
-              <CircleCheck />
-              I have sent {naira(amount)}
-            </button>
-          )}
-          {(settled || (waiting && amount === 0)) && target && (
-            <button className="btn btn-soft btn-block" onClick={() => setFlow({ weekDue: target.due, amount: target.remaining })}>
-              <Send /> Pay the next week early
-            </button>
-          )}
-          {!settled && !(waiting && amount === 0) && (
-            <p className="hero-sub small" style={{ textAlign: 'center' }}>
-              Then add the receipt and send it to {ownerName} on WhatsApp.
-            </p>
-          )}
-        </section>
-
-        <div className="btn-row">
-          <button className="btn btn-soft" onClick={() => setFlow({ weekDue: target?.due, editAmount: true })}>
-            <Plus /> I sent a different amount
+        <nav className="quick" aria-label="Quick actions" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <button className="quick-btn" onClick={() => setFlow({ weekDue: target?.due, editAmount: true })}>
+            <span className="qi">
+              <Banknote />
+            </span>
+            Different amount
           </button>
-          <button className="btn btn-soft" onClick={() => setExpenseOpen(true)}>
-            <Wrench /> I paid for a repair
+          <button className="quick-btn" onClick={() => setExpenseOpen(true)}>
+            <span className="qi">
+              <Wrench />
+            </span>
+            Report expense
           </button>
-        </div>
+          <button className="quick-btn" onClick={() => setHelpOpen(true)}>
+            <span className="qi">
+              <CircleHelp />
+            </span>
+            Help
+          </button>
+        </nav>
 
         {behind.length > 0 && (
-          <div className="card attention">
-            <div className="card-head">
-              <h2>Still owed from before</h2>
-              <span className="num" style={{ fontWeight: 800 }}>
+          <>
+            <div className="section-title">
+              <h2>Outstanding</h2>
+              <span className="num" style={{ fontWeight: 700, color: 'var(--neg)' }}>
                 {naira(behind.reduce((s, w) => s + w.remaining, 0))}
               </span>
             </div>
-            <div className="list">
-              {behind.slice(0, 4).map((w) => (
-                <button key={w.due} className="list-item" onClick={() => setFlow({ weekDue: w.due, amount: w.remaining })}>
-                  <div className="grow">
-                    <div className="title">Week due {formatShort(w.due)}</div>
-                    <div className="sub">{w.covered > 0 ? `${naira(w.covered)} paid, ${naira(w.remaining)} left` : 'Nothing paid yet'}</div>
-                  </div>
-                  <span className="btn btn-sm btn-dark">Pay</span>
-                </button>
-              ))}
-            </div>
-          </div>
+            <section className="card tight">
+              <div className="list">
+                {behind.slice(0, 4).map((w) => (
+                  <button key={w.due} className="list-item" onClick={() => setFlow({ weekDue: w.due, amount: w.remaining })}>
+                    <div className="grow">
+                      <div className="title">Week due {formatShort(w.due)}</div>
+                      <div className="sub">{w.covered > 0 ? `${naira(w.covered)} paid` : 'Nothing paid yet'}</div>
+                    </div>
+                    <div className="amount-col">
+                      <span className="amount">{naira(w.remaining)}</span>
+                      <span className="pill missed">Pay now</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         )}
 
-        <div className="card">
-          <div className="card-head">
-            <h2>Your payments</h2>
-          </div>
+        <div className="section-title">
+          <h2>Your payments</h2>
+        </div>
+        <section className="card tight">
           {mine.length === 0 ? (
-            <Empty icon={<Send />}>When you send money and tap the yellow button, it shows here.</Empty>
+            <Empty icon={<Banknote />}>Payments you record show here.</Empty>
           ) : (
             <div className="list">
               {mine.map((p) => (
                 <div key={p.id} className="list-item">
                   {p.receipt ? (
-                    <ReceiptThumb refValue={p.receipt} size={44} />
+                    <ReceiptThumb refValue={p.receipt} size={40} />
                   ) : (
-                    <div className={`icon-badge ${p.status === 'confirmed' ? 'good' : 'wait'}`}>
-                      {p.status === 'confirmed' ? <CircleCheck /> : <Hourglass />}
+                    <div className="icon-badge">
+                      <Banknote />
                     </div>
                   )}
                   <div className="grow">
-                    <div className="title">
-                      <Money value={p.amount} />
-                    </div>
+                    <div className="title">Week due {formatShort(p.weekDue)}</div>
                     <div className="sub">
-                      {formatShort(p.paidOn)}
-                      {p.source === 'app' && (p.sharedAt ? ' · sent on WhatsApp' : ' · not sent on WhatsApp')}
+                      Sent {formatShort(p.paidOn)}
+                      {p.source === 'app' && (p.sharedAt ? ' · shared on WhatsApp' : ' · not shared')}
                     </div>
                   </div>
-                  <span className={`pill ${p.status === 'confirmed' ? 'paid' : p.status === 'rejected' ? 'missed' : 'awaiting'}`}>
-                    {p.status === 'confirmed' ? <CircleCheck /> : p.status === 'rejected' ? <X /> : <Hourglass />}
-                    {p.status === 'confirmed' ? 'Confirmed' : p.status === 'rejected' ? 'Not received' : 'Waiting'}
-                  </span>
+                  <div className="amount-col">
+                    <span className="amount">{naira(p.amount)}</span>
+                    <span className={`pill ${p.status === 'confirmed' ? 'paid' : p.status === 'rejected' ? 'missed' : 'awaiting'}`}>
+                      {p.status === 'confirmed' ? 'Confirmed' : p.status === 'rejected' ? 'Not received' : 'Pending'}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
           )}
-          {mine.some((p) => p.status === 'rejected') && (
-            <p className="small" style={{ color: 'var(--bad)' }}>
-              “Not received” means {ownerName} didn’t see that money in OPay. Call {ownerName} to sort it out.
-            </p>
-          )}
-        </div>
+        </section>
+        {mine.some((p) => p.status === 'rejected') && (
+          <p className="small" style={{ color: 'var(--neg)' }}>
+            “Not received” means {ownerName} didn’t see that money arrive. Call {ownerName} to sort it out.
+          </p>
+        )}
 
         {myExpenses.length > 0 && (
-          <div className="card">
-            <div className="card-head">
-              <h2>Money you spent on the keke</h2>
+          <>
+            <div className="section-title">
+              <h2>Expenses you reported</h2>
             </div>
-            <div className="list">
-              {myExpenses.map((e) => {
-                const { Icon, label } = CATEGORIES[e.category];
-                return (
-                  <div key={e.id} className="list-item">
-                    {e.receipt ? (
-                      <ReceiptThumb refValue={e.receipt} size={44} />
-                    ) : (
-                      <div className="icon-badge">
-                        <Icon />
+            <section className="card tight">
+              <div className="list">
+                {myExpenses.map((e) => {
+                  const { Icon, label } = CATEGORIES[e.category];
+                  return (
+                    <div key={e.id} className="list-item">
+                      {e.receipt ? (
+                        <ReceiptThumb refValue={e.receipt} size={40} />
+                      ) : (
+                        <div className="icon-badge">
+                          <Icon />
+                        </div>
+                      )}
+                      <div className="grow">
+                        <div className="title">{e.note || label}</div>
+                        <div className="sub">{formatShort(e.spentOn)}</div>
                       </div>
-                    )}
-                    <div className="grow">
-                      <div className="title">{e.note || label}</div>
-                      <div className="sub">
-                        {e.status === 'approved' ? 'Approved' : e.status === 'rejected' ? 'Not approved' : 'Waiting for approval'} · {formatShort(e.spentOn)}
+                      <div className="amount-col">
+                        <span className="amount">{naira(e.amount)}</span>
+                        <span className={`pill ${e.status === 'approved' ? 'paid' : e.status === 'rejected' ? 'missed' : 'awaiting'}`}>
+                          {e.status === 'approved' ? 'Approved' : e.status === 'rejected' ? 'Declined' : 'Pending'}
+                        </span>
                       </div>
                     </div>
-                    <span className="amount">
-                      <Money value={e.amount} />
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                  );
+                })}
+              </div>
+            </section>
+          </>
         )}
       </div>
 
@@ -279,21 +315,23 @@ export function ManagerHome() {
       )}
       {expenseOpen && <ExpenseSheet ledgers={[ledger]} onClose={() => setExpenseOpen(false)} />}
       {helpOpen && (
-        <Sheet title="How this works" onClose={() => setHelpOpen(false)}>
-          <ol className="help-steps">
-            <li>Send the weekly money{payTo ? ` to ${payTo}` : ''} as you always do.</li>
-            <li>
-              Open this app and tap the big <b>yellow button</b>.
-            </li>
-            <li>Add the receipt: a screenshot from OPay or a photo.</li>
-            <li>
-              Tap <b>Send on WhatsApp</b>, pick {ownerName}’s chat and press send. The photo goes with the message.
-            </li>
-            <li>{OwnerName} checks OPay and confirms. You’ll see a green tick.</li>
-          </ol>
-          <p className="muted small">
-            Spent money on the keke? Tap <b>I paid for a repair</b> and add a photo, so it’s counted.
-          </p>
+        <Sheet title="Help" onClose={() => setHelpOpen(false)}>
+          <section className="card">
+            <div className="card-head">
+              <h2>Each week</h2>
+            </div>
+            <ol className="help-steps">
+              <li>Send the weekly money{payTo ? ` to ${payTo}` : ''}.</li>
+              <li>
+                Tap <b>I have sent</b> and add the receipt: a screenshot from your bank app, or a photo.
+              </li>
+              <li>
+                Tap <b>Share to WhatsApp</b>, choose {ownerName}’s chat and press send. The receipt goes with the message.
+              </li>
+              <li>{OwnerName} confirms once the money shows. You’ll see “Confirmed”.</li>
+            </ol>
+          </section>
+          <SecuritySettings />
         </Sheet>
       )}
     </>

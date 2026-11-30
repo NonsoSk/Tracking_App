@@ -5,6 +5,7 @@ import { formatMonthYear, formatShort } from '../../domain/dates';
 import { catchUpWeeks, type VehicleLedger, type Week, type WeekStatus } from '../../domain/ledger';
 import { naira, nairaShort } from '../../domain/money';
 import { Empty, Money, StatusPill } from '../../ui/bits';
+import { WeekStrip } from '../../ui/charts';
 import { TopBar } from '../TopBar';
 import { VehicleChips } from './OwnerHome';
 import { WeekSheet } from './WeekSheet';
@@ -69,6 +70,29 @@ export function WeeksTab({ onCatchUp }: { onCatchUp: () => void }) {
             <span className={`value ${ledger.totals.arrears > 0 ? 'bad' : ''}`}>{nairaShort(Math.max(0, ledger.totals.arrears))}</span>
           </div>
         </div>
+        {ledger.weeks.length > 1 && (
+          <section className="card">
+            <div className="card-head">
+              <h2>Last 12 weeks</h2>
+              {ledger.streak >= 2 && <span className="pill paid">{ledger.streak} on time in a row</span>}
+            </div>
+            <WeekStrip weeks={ledger.weeks} onPick={(w) => setOpen({ ledger, week: w })} />
+            <div className="legend">
+              <span>
+                <i style={{ background: 'var(--pos)' }} /> Paid
+              </span>
+              <span>
+                <i style={{ background: 'var(--info)' }} /> To confirm
+              </span>
+              <span>
+                <i style={{ background: 'var(--warn)' }} /> Part / late
+              </span>
+              <span>
+                <i style={{ background: 'var(--neg)' }} /> Not paid
+              </span>
+            </div>
+          </section>
+        )}
         <div className="chips" role="group" aria-label="Show">
           {(
             [

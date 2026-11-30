@@ -5,7 +5,7 @@ import { formatLong, nextWeekday, WEEKDAYS, weekday } from '../../domain/dates';
 import { naira } from '../../domain/money';
 import type { ISODate } from '../../domain/types';
 import { AmountInput } from '../../ui/AmountInput';
-import { KekeLogo } from '../../ui/KekeMark';
+import { BrandMark } from '../../ui/KekeMark';
 
 const DAYS = [6, 0, 5, 1];
 
@@ -75,7 +75,7 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
           <div className="eyebrow">Step {step + 1} of 3</div>
           <h1>{['About you', 'Your keke', 'Who sends the money?'][step]}</h1>
         </div>
-        <KekeLogo size={40} />
+        <BrandMark size={36} />
       </header>
       <div className="screen">
         <div className="steps" aria-hidden="true">
@@ -143,7 +143,7 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
                 </span>
               </div>
               {inPast && (
-                <p className="small" style={{ color: 'var(--wait)' }}>
+                <p className="small" style={{ color: 'var(--info)' }}>
                   Next, you’ll fill in what happened in the weeks before today, all on one screen. No receipts needed for those.
                 </p>
               )}

@@ -19,6 +19,8 @@ export interface Member {
   role: Role;
   /** Whether someone's phone is signed in as this person (online version only). */
   connected?: boolean;
+  /** Other names this person's transfers may arrive under (a spouse's account, a business name). */
+  payerNames?: string[];
 }
 
 /** The weekly amount from a given week onwards. */
@@ -68,6 +70,8 @@ export interface Payment {
   reference: string | null;
   /** When the manager shared the receipt on WhatsApp from the app. */
   sharedAt: string | null;
+  /** Fingerprint of the receipt photo, so one receipt can't be used for two payments. */
+  receiptHash?: string | null;
   confirmedAt: string | null;
   createdAt: string;
 }
@@ -92,6 +96,8 @@ export interface Expense {
   spentOn: ISODate;
   note: string | null;
   receipt: string | null;
+  /** Fingerprint of the receipt photo, so one receipt can't be used twice. */
+  receiptHash?: string | null;
   status: ExpenseStatus;
   recordedBy: string;
   /**
@@ -125,13 +131,13 @@ export type NewPayment = Pick<
   Payment,
   'vehicleId' | 'weekDue' | 'amount' | 'paidOn' | 'method' | 'note' | 'receipt'
 > &
-  Partial<Pick<Payment, 'status' | 'source' | 'reference' | 'sharedAt'>>;
+  Partial<Pick<Payment, 'status' | 'source' | 'reference' | 'sharedAt' | 'receiptHash'>>;
 
 export type NewExpense = Pick<
   Expense,
   'vehicleId' | 'category' | 'amount' | 'spentOn' | 'note' | 'receipt' | 'deductedFromWeek'
 > &
-  Partial<Pick<Expense, 'status'>>;
+  Partial<Pick<Expense, 'status' | 'receiptHash'>>;
 
 export type NewVehicle = Pick<
   Vehicle,

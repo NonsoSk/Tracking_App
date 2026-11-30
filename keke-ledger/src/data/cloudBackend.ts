@@ -213,6 +213,8 @@ export class CloudBackend implements Backend {
     const { data } = await this.sb.auth.getSession();
     const session = data.session;
     if (!session) return { status: 'signed-out' };
+    const aal = await this.sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel !== 'aal2') return { status: 'needs-mfa' };
     await this.flush();
 
     const mine = await this.sb.from('members').select('*').eq('user_id', session.user.id);
@@ -515,6 +517,50 @@ export class CloudBackend implements Backend {
       if (!isNetworkError(e as Error)) throw e;
       return `${LOCAL}${await blobToDataUrl(photo)}`;
     }
+  }
+
+  async receiptShareLink(ref: string) {
+    if (!ref.startsWith('storage:')) return null;
+    const { data, error } = await this.sb.storage.from('receipts').createSignedUrl(ref.slice(8), 60 * 60 * 24 * 30);
+    if (error) return null;
+    return data.signedUrl;
+  }
+
+  // ── Two-step sign-in (authenticator app codes) ──
+
+  async mfaState(): Promise<{ enabled: boolean; factorId: string | null }> {
+    const { data, error } = await this.sb.auth.mfa.listFactors();
+    if (error) throw error;
+    const f = data.totp.find((x) => x.status === 'verified');
+    return { enabled: Boolean(f), factorId: f?.id ?? null };
+  }
+
+  /** Starts setup: returns a QR code for the authenticator app and the key to type in by hand. */
+  async mfaStart(): Promise<{ factorId: string; qr: string; secret: string }> {
+    const { data: list } = await this.sb.auth.mfa.listFactors();
+    for (const f of list?.all ?? []) {
+      if (f.status !== 'verified') await this.sb.auth.mfa.unenroll({ factorId: f.id });
+    }
+    const { data, error } = await this.sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Keke Ledger ${new Date().getFullYear()}` });
+    if (error) throw error;
+    return { factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+  }
+
+  async mfaVerify(factorId: string, code: string) {
+    const { error } = await this.sb.auth.mfa.challengeAndVerify({ factorId, code });
+    if (error) throw error;
+  }
+
+  /** At sign-in, when two-step is on. */
+  async mfaSignIn(code: string) {
+    const { factorId } = await this.mfaState();
+    if (!factorId) return;
+    await this.mfaVerify(factorId, code);
+  }
+
+  async mfaDisable(factorId: string) {
+    const { error } = await this.sb.auth.mfa.unenroll({ factorId });
+    if (error) throw error;
   }
 
   async receiptSrc(ref: string) {

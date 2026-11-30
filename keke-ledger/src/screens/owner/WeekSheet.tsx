@@ -64,25 +64,21 @@ export function WeekSheet({ ledger, week: initial, onClose }: { ledger: VehicleL
               {v.graceDays ? `, late after ${formatShort(addDays(week.due, v.graceDays))}` : ''}
             </span>
           </div>
-          <div className="payback">
-            <div className="text">
-              <span className="big">
-                <Money value={week.covered} /> <span className="muted small">of {naira(week.expected)}</span>
-              </span>
-              {week.pending + week.deductedPending > 0 && (
-                <span className="small" style={{ color: 'var(--wait)' }}>
-                  {naira(week.pending + week.deductedPending)} waiting for you to confirm
-                </span>
-              )}
-              {week.waived && <span className="small muted">Excused{week.waiverReason ? `: ${week.waiverReason}` : ''}</span>}
-            </div>
+          <div className="summary-amount" style={{ fontSize: 24 }}>
+            <Money value={week.covered} /> <span className="of">of {naira(week.expected)}</span>
           </div>
-          <div className="bar">
-            <i className="fill-good" style={{ width: `${Math.min(100, (week.covered / Math.max(1, week.expected)) * 100)}%` }} />
+          {week.pending + week.deductedPending > 0 && (
+            <span className="small" style={{ color: 'var(--info)' }}>
+              {naira(week.pending + week.deductedPending)} waiting for you to confirm
+            </span>
+          )}
+          {week.waived && <span className="small muted">Excused{week.waiverReason ? `: ${week.waiverReason}` : ''}</span>}
+          <div className="progress">
             <i
-              className="fill-wait"
-              style={{ width: `${Math.min(100, ((week.pending + week.deductedPending) / Math.max(1, week.expected)) * 100)}%` }}
+              className={`fill${week.covered >= week.expected ? ' done' : ''}`}
+              style={{ width: `${Math.min(100, (week.covered / Math.max(1, week.expected)) * 100)}%` }}
             />
+            <i className="wait" style={{ width: `${Math.min(100, ((week.pending + week.deductedPending) / Math.max(1, week.expected)) * 100)}%` }} />
           </div>
         </div>
 

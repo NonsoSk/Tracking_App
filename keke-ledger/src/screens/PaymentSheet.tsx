@@ -6,6 +6,7 @@ import { payableWeeks, type VehicleLedger, type Week } from '../domain/ledger';
 import { naira } from '../domain/money';
 import type { ISODate, Payment, PaymentMethod } from '../domain/types';
 import { AmountInput } from '../ui/AmountInput';
+import { useLock } from '../security/LockProvider';
 import { ReceiptPicker } from '../ui/Receipt';
 import { Sheet } from '../ui/Sheet';
 
@@ -64,6 +65,7 @@ export function PaymentSheet({
   onSaved?: (p: Payment | null, amount: number) => void;
 }) {
   const { me, today, snapshot, run, backend } = useReady();
+  const { requirePin } = useLock();
   const isOwner = me.role === 'owner';
   const options = useMemo(() => {
     const payable = payableWeeks(ledger, today);
@@ -126,6 +128,7 @@ export function PaymentSheet({
             <button
               className="btn btn-danger btn-block"
               onClick={async () => {
+                if (!(await requirePin('Enter your PIN to delete this payment'))) return;
                 const ok = await run((b) => b.deletePayment(existing.id), 'Payment deleted', () =>
                   backend.addPayment({ ...existing }, me, snapshot.business.id),
                 );
@@ -207,7 +210,7 @@ export function PaymentSheet({
         />
       </div>
 
-      <ReceiptPicker businessId={snapshot.business.id} value={receipt} onChange={setReceipt} />
+      <ReceiptPicker businessId={snapshot.business.id} value={receipt} onChange={(r) => setReceipt(r)} label="Receipt" />
     </Sheet>
   );
 }

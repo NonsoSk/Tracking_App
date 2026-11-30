@@ -8,6 +8,7 @@ import { naira } from '../domain/money';
 import type { Expense, ExpenseCategory, ISODate } from '../domain/types';
 import { AmountInput } from '../ui/AmountInput';
 import { CATEGORIES, CATEGORY_ORDER } from '../ui/bits';
+import { useLock } from '../security/LockProvider';
 import { ReceiptPicker } from '../ui/Receipt';
 import { Sheet } from '../ui/Sheet';
 import { DateChips } from './PaymentSheet';
@@ -26,6 +27,7 @@ export function ExpenseSheet({
   onClose: () => void;
 }) {
   const { me, today, snapshot, run, backend } = useReady();
+  const { requirePin } = useLock();
   const nameOf = useMemberName();
   const isOwner = me.role === 'owner';
   const [vehicleId, setVehicleId] = useState(existing?.vehicleId ?? ledgers[0]?.vehicle.id ?? '');
@@ -37,6 +39,7 @@ export function ExpenseSheet({
   const [fromWeek, setFromWeek] = useState<boolean>(existing ? Boolean(existing.deductedFromWeek) : !isOwner);
   const [note, setNote] = useState(existing?.note ?? '');
   const [receipt, setReceipt] = useState<string | null>(existing?.receipt ?? null);
+  const [receiptHash, setReceiptHash] = useState<string | null>(existing?.receiptHash ?? null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -55,6 +58,7 @@ export function ExpenseSheet({
       spentOn,
       note: note.trim() || null,
       receipt,
+      receiptHash,
       deductedFromWeek: fromWeek ? deductWeek : null,
     };
     const message =
@@ -99,6 +103,7 @@ export function ExpenseSheet({
             <button
               className="btn btn-ghost btn-block"
               onClick={async () => {
+                if (!(await requirePin('Enter your PIN to delete this expense'))) return;
                 const ok = await run((b) => b.deleteExpense(existing.id), 'Expense deleted', () =>
                   backend.addExpense({ ...existing }, me, snapshot.business.id),
                 );
@@ -184,11 +189,17 @@ export function ExpenseSheet({
       <ReceiptPicker
         businessId={snapshot.business.id}
         value={receipt}
-        onChange={(r) => {
+        onChange={(r, h) => {
+          const used = h ? snapshot.expenses.find((x) => x.receiptHash === h && x.id !== existing?.id) : null;
+          if (used) {
+            setError('This photo was already used for another expense. Add the receipt for this one.');
+            return;
+          }
           setReceipt(r);
+          setReceiptHash(h);
           setError('');
         }}
-        label={isOwner ? 'Photo of the receipt' : 'Photo of the receipt or the new part'}
+        label={isOwner ? 'Receipt' : 'Receipt or photo of the new part'}
         required={!isOwner}
       />
     </Sheet>

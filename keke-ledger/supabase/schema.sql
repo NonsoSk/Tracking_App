@@ -10,6 +10,8 @@
 --   owner's own expenses, so profit stays private.
 --   Every payment the manager records must carry a receipt photo.
 --   Every change to the books is written to a history nobody can edit or delete.
+--   A receipt photo can only back one payment.
+--   Owners who turn on two-step sign-in can't be reached with a password alone.
 
 create extension if not exists pgcrypto;
 
@@ -81,6 +83,9 @@ create table if not exists public.payments (
 create index if not exists payments_vehicle_week on public.payments (vehicle_id, week_due);
 -- When the manager shared the receipt on WhatsApp from the app.
 alter table public.payments add column if not exists shared_at timestamptz;
+-- Fingerprint of the receipt photo: the same photo can't back two payments.
+alter table public.payments add column if not exists receipt_hash text;
+create unique index if not exists payments_receipt_hash on public.payments (business_id, receipt_hash) where receipt_hash is not null;
 
 create table if not exists public.expenses (
   id uuid primary key default gen_random_uuid(),
@@ -100,6 +105,10 @@ create table if not exists public.expenses (
   foreign key (recorded_by, business_id) references public.members (id, business_id) on delete set null (recorded_by)
 );
 create index if not exists expenses_vehicle_date on public.expenses (vehicle_id, spent_on);
+alter table public.expenses add column if not exists receipt_hash text;
+create unique index if not exists expenses_receipt_hash on public.expenses (business_id, receipt_hash) where receipt_hash is not null;
+-- Other names a manager's transfers may arrive under, for matching bank alerts.
+alter table public.members add column if not exists payer_names text[] not null default '{}';
 
 create table if not exists public.waivers (
   id uuid primary key default gen_random_uuid(),
@@ -163,6 +172,15 @@ language sql stable security definer set search_path = public as $$
     where vehicles.id = v and members.user_id = auth.uid()
   )
 $$;
+
+-- Two-step sign-in: someone who turned it on must have entered their code
+-- in this session (assurance level aal2) before they can read or change anything.
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = public, auth as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified')
+$$;
+grant execute on function public.mfa_ok() to authenticated;
 
 -- ── Access rules ────────────────────────────────────────────────────────────
 
@@ -256,6 +274,17 @@ drop policy if exists "owner manages" on public.invites;
 create policy "owner manages" on public.invites for all
   using (public.is_owner(business_id)) with check (public.is_owner(business_id));
 
+-- On top of every rule above: no access without the two-step code, for those who use it.
+do $$
+declare t text;
+begin
+  foreach t in array array['businesses', 'members', 'vehicles', 'vehicle_costs', 'payments', 'expenses', 'waivers', 'invites'] loop
+    execute format('drop policy if exists "two-step sign-in" on public.%I', t);
+    execute format('create policy "two-step sign-in" on public.%I as restrictive for all to authenticated
+                    using (public.mfa_ok()) with check (public.mfa_ok())', t);
+  end loop;
+end $$;
+
 -- ── Automatic fields ────────────────────────────────────────────────────────
 
 create or replace function public.stamp_confirmation() returns trigger
@@ -324,7 +353,7 @@ declare
   c text;
 begin
   select business_id into b from members where id = p_member_id;
-  if b is null or not public.is_owner(b) then
+  if b is null or not public.is_owner(b) or not public.mfa_ok() then
     raise exception 'Only the owner can invite';
   end if;
   delete from invites where member_id = p_member_id and used_at is null;
@@ -383,7 +412,7 @@ create table if not exists public.audit_log (
 create index if not exists audit_log_business_at on public.audit_log (business_id, at desc);
 alter table public.audit_log enable row level security;
 drop policy if exists "owner reads" on public.audit_log;
-create policy "owner reads" on public.audit_log for select using (public.is_owner(business_id));
+create policy "owner reads" on public.audit_log for select using (public.is_owner(business_id) and public.mfa_ok());
 
 create or replace function public.log_change() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -425,6 +454,9 @@ declare
 begin
   if auth.uid() is null then
     raise exception 'Sign in first';
+  end if;
+  if not public.mfa_ok() then
+    raise exception 'Enter your two-step sign-in code first';
   end if;
   for b in select business_id from members where user_id = auth.uid() and role = 'owner' loop
     delete from businesses where id = b;
@@ -480,13 +512,13 @@ begin
         allowed_mime_types = excluded.allowed_mime_types;
     execute 'drop policy if exists "keke receipts read" on storage.objects';
     execute $p$create policy "keke receipts read" on storage.objects for select to authenticated
-      using (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid))$p$;
+      using (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid) and public.mfa_ok())$p$;
     execute 'drop policy if exists "keke receipts add" on storage.objects';
     execute $p$create policy "keke receipts add" on storage.objects for insert to authenticated
-      with check (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid))$p$;
+      with check (bucket_id = 'receipts' and public.is_member(((storage.foldername(name))[1])::uuid) and public.mfa_ok())$p$;
     -- Only the owner can remove photos (used when closing the account).
     execute 'drop policy if exists "keke receipts owner removes" on storage.objects';
     execute $p$create policy "keke receipts owner removes" on storage.objects for delete to authenticated
-      using (bucket_id = 'receipts' and public.is_owner(((storage.foldername(name))[1])::uuid))$p$;
+      using (bucket_id = 'receipts' and public.is_owner(((storage.foldername(name))[1])::uuid) and public.mfa_ok())$p$;
   end if;
 end $$;

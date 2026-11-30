@@ -1,4 +1,4 @@
-import { CalendarPlus, Copy, Download, History, LogOut, MessageCircle, Plus, ShieldOff, Trash2, UserRound } from 'lucide-react';
+import { CalendarPlus, Copy, Download, FileSearch, History, LogOut, MessageCircle, Plus, ShieldOff, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { APP_NAME, IS_PREVIEW_BUILD } from '../../config';
 import { useReady } from '../../data/AppContext';
@@ -9,13 +9,15 @@ import { naira } from '../../domain/money';
 import type { ISODate, Member, Snapshot, Vehicle } from '../../domain/types';
 import { AmountInput } from '../../ui/AmountInput';
 import { whatsappLink } from '../../ui/share';
-import { KekeLogo } from '../../ui/KekeMark';
 import { Sheet } from '../../ui/Sheet';
-import { TopBar } from '../TopBar';
+import { useLock } from '../../security/LockProvider';
+import { SecuritySettings } from '../../security/SecuritySettings';
+import { initials, TopBar } from '../TopBar';
 import { HistorySheet } from './HistorySheet';
 
-export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
+export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void; onCheckAlert: () => void }) {
   const { snapshot, run, demo, cloud, reload, me, backend } = useReady();
+  const { requirePin } = useLock();
   const ledgers = useLedgers();
   const [name, setName] = useState(snapshot.business.name);
   const [payout, setPayout] = useState(snapshot.business.payoutLabel);
@@ -91,9 +93,7 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
           <div className="list">
             {ledgers.map(({ vehicle: v }) => (
               <button key={v.id} className="list-item" onClick={() => setVehicle(v)}>
-                <div className="icon-badge keke">
-                  <KekeLogo size={28} />
-                </div>
+                <div className="icon-badge initials">{initials(v.name)}</div>
                 <div className="grow">
                   <div className="title">
                     {v.name}
@@ -139,6 +139,15 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
           <div className="card-head">
             <h2>Records</h2>
           </div>
+          <button className="list-item" onClick={onCheckAlert}>
+            <div className="icon-badge">
+              <FileSearch />
+            </div>
+            <div className="grow">
+              <div className="title">Check a credit alert</div>
+              <div className="sub">Match a bank SMS, email or OPay notification to a remittance</div>
+            </div>
+          </button>
           <button className="list-item" onClick={onCatchUp}>
             <div className="icon-badge keke">
               <CalendarPlus />
@@ -175,6 +184,8 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
           )}
         </section>
 
+        <SecuritySettings />
+
         <section className="card">
           <div className="card-head">
             <h2>Account</h2>
@@ -196,7 +207,7 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
                 <Trash2 />
               </div>
               <div className="grow">
-                <div className="title" style={{ color: 'var(--bad)' }}>
+                <div className="title" style={{ color: 'var(--neg)' }}>
                   {demo ? 'Erase everything on this phone' : 'Delete my account'}
                 </div>
                 <div className="sub">Removes the business, its records and receipt photos</div>
@@ -219,7 +230,12 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
                 <button
                   className="btn btn-danger"
                   disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
-                  onClick={() => run(async () => { await backend.deleteAccount(snapshot.business.id); })}
+                  onClick={async () => {
+                    if (!(await requirePin('Enter your PIN to delete everything'))) return;
+                    await run(async () => {
+                      await backend.deleteAccount(snapshot.business.id);
+                    });
+                  }}
                 >
                   <Trash2 /> Delete everything
                 </button>
@@ -254,6 +270,7 @@ export function SettingsTab({ onCatchUp }: { onCatchUp: () => void }) {
 
 function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null; managers: Member[]; onClose: () => void }) {
   const { run, snapshot, today, backend } = useReady();
+  const { requirePin } = useLock();
   const ledgers = useLedgers();
   const ledger = ledgers.find((l) => l.vehicle.id === vehicle?.id);
   const currentRate = vehicle ? rateFor(vehicle, ledger?.nextDue ?? today) : 60_000;
@@ -271,6 +288,8 @@ function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null;
   const save = async () => {
     if (!amount) return setError('Enter the weekly amount.');
     const base = { name: name.trim() || 'Keke', plate: plate.trim() || null, graceDays: grace, purchaseCost: cost ?? 0, managerId };
+    const moneyChanged = vehicle && (rateChanged || (cost ?? 0) !== vehicle.purchaseCost || firstDue !== vehicle.firstDueDate);
+    if (moneyChanged && !(await requirePin('Enter your PIN to change amounts or dates'))) return;
     const ok = await run(async (b) => {
       if (!vehicle) {
         await b.addVehicle(snapshot.business.id, { ...base, firstDueDate: firstDue, rates: [{ from: firstDue, amount }] });
@@ -296,6 +315,7 @@ function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null;
             <button
               className="btn btn-ghost btn-block"
               onClick={async () => {
+                if (!(await requirePin(`Enter your PIN to remove ${vehicle.name}`))) return;
                 const ok = await run((b) => b.updateVehicle(vehicle.id, { archived: true }), `${vehicle.name} removed`, () =>
                   backend.updateVehicle(vehicle.id, { archived: false }),
                 );
@@ -320,7 +340,7 @@ function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null;
       </div>
       <AmountInput label="Weekly amount" value={amount} onChange={setAmount} quick={[50_000, 60_000, 70_000]} />
       {rateChanged && (
-        <p className="small" style={{ color: 'var(--wait)' }}>
+        <p className="small" style={{ color: 'var(--info)' }}>
           The new amount starts from the week due {formatShort(changeFrom)}. Earlier weeks keep {naira(currentRate)}.
         </p>
       )}
@@ -364,16 +384,23 @@ function VehicleSheet({ vehicle, managers, onClose }: { vehicle: Vehicle | null;
 
 function MemberSheet({ member, onClose }: { member: Member | null; onClose: () => void }) {
   const { run, snapshot, backend, demo, toast } = useReady();
+  const { requirePin } = useLock();
   const [revoking, setRevoking] = useState(false);
   const [name, setName] = useState(member?.name ?? '');
   const [phone, setPhone] = useState(member?.phone ?? '');
+  const [payerNames, setPayerNames] = useState((member?.payerNames ?? []).join(', '));
   const [link, setLink] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
 
   const save = async () => {
     if (!name.trim()) return;
     const ok = await run(async (b) => {
-      if (member) await b.updateMember(member.id, { name: name.trim(), phone: phone.trim() || null });
+      const names = payerNames
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      if (member) await b.updateMember(member.id, { name: name.trim(), phone: phone.trim() || null, payerNames: names });
       else await b.addMember(snapshot.business.id, name.trim(), phone.trim() || null);
     }, 'Saved');
     if (ok) onClose();
@@ -412,6 +439,18 @@ function MemberSheet({ member, onClose }: { member: Member | null; onClose: () =
       <div className="field">
         <label htmlFor="m-phone">Phone (for WhatsApp)</label>
         <input id="m-phone" className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 000 0000" maxLength={20} />
+      </div>
+      <div className="field">
+        <label htmlFor="m-payers">Names he may send from (optional)</label>
+        <input
+          id="m-payers"
+          className="input"
+          value={payerNames}
+          onChange={(e) => setPayerNames(e.target.value)}
+          placeholder="e.g. Aisha Bello, Musa Ventures"
+          maxLength={200}
+        />
+        <span className="hint">If money sometimes comes from someone else’s account, add those names. Used when checking credit alerts.</span>
       </div>
       {member && (
         <div className="card flat">
@@ -472,6 +511,7 @@ function MemberSheet({ member, onClose }: { member: Member | null; onClose: () =
               <button
                 className="btn btn-danger"
                 onClick={async () => {
+                  if (!(await requirePin(`Enter your PIN to sign out ${member.name}’s phone`))) return;
                   const ok = await run((b) => b.revokeAccess(member.id), `${member.name}’s phone is signed out`);
                   if (ok) onClose();
                 }}

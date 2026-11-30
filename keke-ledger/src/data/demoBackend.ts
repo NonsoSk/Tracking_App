@@ -1,7 +1,7 @@
 import { todayISO } from '../domain/dates';
 import { createSampleSnapshot, SAMPLE_IDS } from '../domain/sample';
 import type { AuditEntry, Expense, Member, Payment, Snapshot } from '../domain/types';
-import { type Backend, type LoadResult, newId, nowISO, type SetupInput } from './backend';
+import { type Backend, DUPLICATE_RECEIPT, type LoadResult, newId, nowISO, type SetupInput } from './backend';
 
 const KEY = 'keke-ledger:v1';
 
@@ -178,6 +178,9 @@ export class DemoBackend implements Backend {
     };
     if (payment.status === 'confirmed') payment.confirmedAt = nowISO();
     if (payment.source === 'app' && !payment.receipt) throw new Error('Add a photo of the receipt first.');
+    if (payment.receiptHash && read()?.snapshot.payments.some((p) => p.receiptHash === payment.receiptHash)) {
+      throw new Error(DUPLICATE_RECEIPT);
+    }
     this.change((s) => s.payments.push(payment), { table: 'payments', id: payment.id });
     return payment;
   }
@@ -211,6 +214,9 @@ export class DemoBackend implements Backend {
       createdAt: nowISO(),
     };
     if (me.role !== 'owner' && !expense.receipt) throw new Error('Add a photo first.');
+    if (expense.receiptHash && read()?.snapshot.expenses.some((e) => e.receiptHash === expense.receiptHash)) {
+      throw new Error(DUPLICATE_RECEIPT);
+    }
     this.change((s) => s.expenses.push(expense), { table: 'expenses', id: expense.id });
     return expense;
   }
@@ -277,6 +283,10 @@ export class DemoBackend implements Backend {
 
   async receiptSrc(ref: string) {
     return ref;
+  }
+
+  async receiptShareLink() {
+    return null;
   }
 
   async inviteLink() {

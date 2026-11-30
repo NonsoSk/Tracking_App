@@ -16,10 +16,13 @@ You need: a laptop or phone with Chrome, this GitHub repository, and an email ad
 
 1. Go to **supabase.com**, sign up, and create a **New project**. Pick a strong database password (save it somewhere) and the region closest to Nigeria.
 2. When it's ready, open **SQL Editor → New query**. Paste everything in [`supabase/schema.sql`](../supabase/schema.sql) and press **Run**. You should see "Success".
-3. Open **Authentication → Sign In / Providers**:
+3. Open **Authentication → Multi-Factor** and check that **TOTP (App Authenticator)** is enabled, so owners can turn on two-step sign-in.
+4. Open **Authentication → Sign In / Providers**:
    - turn on **Allow anonymous sign-ins** (this is how your manager joins from a WhatsApp link, without a password);
    - keep **Email** on. To get going faster, you can turn off **Confirm email**.
-4. Open **Project Settings → API Keys** (or **Data API**) and copy two things: the **Project URL** and the **anon / publishable key**. Neither is a secret, so it's fine for them to be in the app.
+5. Open **Project Settings → API Keys** (or **Data API**) and copy two things: the **Project URL** and the **anon / publishable key**. Neither is a secret, so it's fine for them to be in the app.
+
+If you set up the database before, run `schema.sql` again after updating the app: it only adds what's new.
 
 ### b. The website (Vercel)
 
@@ -38,6 +41,14 @@ You need: a laptop or phone with Chrome, this GitHub repository, and an email ad
 2. Fill in the three setup steps (your WhatsApp number, the keke, your manager).
 3. If the keke has been running for a while, set **First payment** to the first weekend he paid. The next screen lists every week since then, all marked **Paid**. Change the few that weren't, add one total for past repairs if you like, and save. No receipts needed for past weeks.
 4. In Chrome's menu (⋮) tap **Install app** or **Add to Home screen**. It now opens like any other app.
+
+### Test the receipt on WhatsApp first
+
+The preview link inside Claude can't hand photos to WhatsApp; the installed app
+can. Before involving your manager, record a test payment as the manager on your
+own phone (in the on-device version, use the switch at the top) and share it to
+yourself on WhatsApp. The receipt should arrive as a photo, with the message as
+its caption.
 
 ### d. Your manager's phone
 
@@ -97,6 +108,7 @@ The app is already built for many businesses. Anyone can create an account and g
 
 | Do this | Why |
 |---|---|
+| Make this GitHub repository **private** (or move the app into its own private repository) | It's public today, so anyone can copy your code |
 | Move Supabase to the **Pro plan** (about US$25 a month) | Daily backups, and free projects pause after a week without use |
 | Set up your own email sender (Supabase → Authentication → **SMTP**; for example Resend or Zoho) | Supabase's built-in email only sends a few messages an hour |
 | Turn on **CAPTCHA** in Supabase (Authentication → Attack protection) | Stops bots creating accounts. The app needs a small change to show it; ask for this when you're ready |

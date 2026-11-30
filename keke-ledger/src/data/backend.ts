@@ -18,7 +18,9 @@ export type LoadResult =
   /** Nothing is set up on this device yet (demo), or nobody is signed in (cloud). */
   | { status: 'signed-out' }
   /** Signed in, but not part of any business yet (cloud). */
-  | { status: 'no-business' };
+  | { status: 'no-business' }
+  /** Signed in with a password, but two-step sign-in is on and the code hasn't been entered. */
+  | { status: 'needs-mfa' };
 
 /** Details collected by the first-time setup form. */
 export interface SetupInput {
@@ -72,12 +74,14 @@ export interface Backend {
   addVehicle(businessId: string, input: NewVehicle): Promise<void>;
   updateVehicle(id: string, patch: Partial<Vehicle>): Promise<void>;
   addMember(businessId: string, name: string, phone: string | null): Promise<Member>;
-  updateMember(id: string, patch: Partial<Pick<Member, 'name' | 'phone'>>): Promise<void>;
+  updateMember(id: string, patch: Partial<Pick<Member, 'name' | 'phone' | 'payerNames'>>): Promise<void>;
 
   /** Stores a photo and returns a reference to keep on the payment or expense. */
   saveReceipt(businessId: string, photo: Blob): Promise<string>;
   /** Turns a stored reference into something an <img> can show. */
   receiptSrc(ref: string): Promise<string>;
+  /** A private link to the photo that works for 30 days, to send with a message. Null where photos aren't online. */
+  receiptShareLink(ref: string): Promise<string | null>;
 
   /** A link the manager opens once on their phone. Null where there are no accounts (demo). */
   inviteLink(memberId: string): Promise<string | null>;
@@ -102,3 +106,6 @@ export function newId(): string {
 export function nowISO(): string {
   return new Date().toISOString();
 }
+
+/** Thrown when a receipt photo was already used for another payment or expense. */
+export const DUPLICATE_RECEIPT = 'This receipt was already used for another payment. Add the receipt for this one.';

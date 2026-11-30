@@ -3,35 +3,6 @@ import type { Week } from '../domain/ledger';
 import { nairaShort } from '../domain/money';
 import type { ISODate } from '../domain/types';
 
-/** A ring that fills as the investment is paid back. Passes 100% once in profit. */
-export function ProgressRing({ value, size = 112 }: { value: number; size?: number }) {
-  const stroke = 12;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const shown = Math.max(0, Math.min(1, value));
-  const pct = Math.round(Math.max(0, value) * 100);
-  return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${pct}% paid back`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--mute-soft)" strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={value >= 1 ? 'var(--good)' : 'var(--keke)'}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={`${c * shown} ${c}`}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: 'stroke-dasharray 600ms ease' }}
-      />
-      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fontSize={size * 0.24} fill="var(--ink)">
-        {pct}%
-      </text>
-    </svg>
-  );
-}
-
 /** The last 12 weeks as coloured blocks. */
 export function WeekStrip({ weeks, onPick }: { weeks: Week[]; onPick?: (w: Week) => void }) {
   const last = weeks.slice(-12);

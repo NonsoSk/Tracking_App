@@ -89,19 +89,18 @@ export function ReceiptViewer({ src, onClose }: { src: string; onClose: () => vo
   );
 }
 
+/** A fingerprint of the original photo file, so the same receipt can't be used twice. */
+export async function fileHash(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
- * Two big buttons to add a photo: from the gallery (a screenshot of the OPay
- * receipt) or straight from the camera. Calls back with the compressed photo.
+ * Two buttons to add a photo: from the gallery (a screenshot of the bank
+ * receipt) or straight from the camera. Calls back with the compressed photo
+ * and the original file's fingerprint.
  */
-export function PhotoButtons({
-  onPhoto,
-  busy,
-  compact,
-}: {
-  onPhoto: (blob: Blob) => void;
-  busy?: boolean;
-  compact?: boolean;
-}) {
+export function PhotoButtons({ onPhoto, busy }: { onPhoto: (blob: Blob, hash: string) => void; busy?: boolean }) {
   const { backend, toast } = useApp();
   const galleryId = useId();
   const cameraId = useId();
@@ -111,26 +110,19 @@ export function PhotoButtons({
     e.target.value = '';
     if (!file) return;
     try {
-      onPhoto(await compressPhoto(file, small ? 900 : 1400, small ? 0.6 : 0.78));
+      const [blob, hash] = await Promise.all([compressPhoto(file, small ? 900 : 1400, small ? 0.6 : 0.78), fileHash(file)]);
+      onPhoto(blob, hash);
     } catch (err) {
       toast((err as Error).message || 'Could not read the photo.', 'bad');
     }
   };
   return (
-    <div className={compact ? 'btn-row' : 'photo-buttons'}>
-      <label htmlFor={galleryId} className={`btn ${compact ? 'btn-soft' : 'photo-btn'}`} aria-disabled={busy}>
-        <ImageUp />
-        <span>
-          {compact ? 'Choose photo' : 'Screenshot'}
-          {!compact && <small>from OPay or gallery</small>}
-        </span>
+    <div className="photo-buttons">
+      <label htmlFor={galleryId} className="btn btn-soft" aria-disabled={busy}>
+        <ImageUp /> Upload screenshot
       </label>
-      <label htmlFor={cameraId} className={`btn ${compact ? 'btn-soft' : 'photo-btn'}`} aria-disabled={busy}>
-        <Camera />
-        <span>
-          {compact ? 'Take photo' : 'Take a photo'}
-          {!compact && <small>with the camera</small>}
-        </span>
+      <label htmlFor={cameraId} className="btn btn-soft" aria-disabled={busy}>
+        <Camera /> Take photo
       </label>
       <input id={galleryId} type="file" accept="image/*" className="visually-hidden" onChange={pick} />
       <input id={cameraId} type="file" accept="image/*" capture="environment" className="visually-hidden" onChange={pick} />
@@ -138,17 +130,17 @@ export function PhotoButtons({
   );
 }
 
-/** Photo field for forms: shows the photo once added. Calls back with a stored reference. */
+/** Photo field for forms: shows the photo once added. Calls back with a stored reference and fingerprint. */
 export function ReceiptPicker({
   businessId,
   value,
   onChange,
-  label = 'Photo of the receipt',
+  label = 'Receipt',
   required,
 }: {
   businessId: string;
   value: string | null;
-  onChange: (ref: string | null) => void;
+  onChange: (ref: string | null, hash: string | null) => void;
   label?: string;
   required?: boolean;
 }) {
@@ -157,17 +149,16 @@ export function ReceiptPicker({
   return (
     <div className="field">
       <span className="label">
-        {label} {required ? <span className="req">required</span> : <span className="muted small">(optional)</span>}
+        {label} {required ? <span className="req">Required</span> : <span className="muted small">(optional)</span>}
       </span>
       {value && <ReceiptImage refValue={value} />}
       {busy && <p className="small muted">Saving photo…</p>}
       <PhotoButtons
-        compact
         busy={busy}
-        onPhoto={async (blob) => {
+        onPhoto={async (blob, hash) => {
           setBusy(true);
           try {
-            onChange(await backend.saveReceipt(businessId, blob));
+            onChange(await backend.saveReceipt(businessId, blob), hash);
           } catch (err) {
             toast((err as Error).message || 'Could not save the photo.', 'bad');
           } finally {
@@ -176,7 +167,7 @@ export function ReceiptPicker({
         }}
       />
       {value && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange(null)} style={{ alignSelf: 'flex-start' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange(null, null)} style={{ alignSelf: 'flex-start' }}>
           <Trash2 /> Remove photo
         </button>
       )}

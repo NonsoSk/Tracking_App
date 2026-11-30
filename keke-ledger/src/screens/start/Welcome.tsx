@@ -1,19 +1,36 @@
-import { ArrowLeft, ChevronRight, KeyRound, MessageCircle, Sparkles, Wallet } from 'lucide-react';
+import { ArrowLeft, Check, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { APP_NAME } from '../../config';
+import { APP_NAME, IS_PREVIEW_BUILD } from '../../config';
 import { friendlyError, useApp } from '../../data/AppContext';
-import { KekeArt, KekeLogo } from '../../ui/KekeMark';
+import { BrandMark } from '../../ui/KekeMark';
 import { SetupWizard } from './SetupWizard';
+
+function Top() {
+  return (
+    <div className="welcome-top">
+      <div className="brand">
+        <BrandMark size={36} tone="yellow" /> {APP_NAME}
+      </div>
+    </div>
+  );
+}
 
 function Hero() {
   return (
     <div className="welcome-hero">
-      <div className="brand">
-        <KekeLogo /> {APP_NAME}
-      </div>
-      <h1>Every weekly remittance, in one place.</h1>
-      <p>Know who paid, what was spent on the keke, and when it will have paid for itself.</p>
-      <KekeArt className="keke-art" />
+      <h1>Weekly remittances, recorded properly.</h1>
+      <p>For keke owners and the managers who remit to them.</p>
+      <ul className="welcome-points">
+        <li>
+          <Check /> Every payment arrives with its receipt
+        </li>
+        <li>
+          <Check /> See what’s paid, what’s owed and what was spent
+        </li>
+        <li>
+          <Check /> Know when your keke has paid for itself
+        </li>
+      </ul>
     </div>
   );
 }
@@ -27,81 +44,66 @@ export function Welcome() {
   if (view === 'signin' && cloud) return <SignIn onBack={() => setView('choose')} />;
 
   return (
-    <div className="welcome app">
-      <Hero />
-      <div className="welcome-body">
-        {view === 'manager' ? (
-          <>
-            <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setView('choose')}>
+    <div className="welcome">
+      <Top />
+      {view === 'manager' ? (
+        <>
+          <div className="welcome-hero">
+            <h1>Ask the owner for your link</h1>
+            <p>
+              The owner sends you a link on WhatsApp from {APP_NAME}. Open it on this phone once and you’re in. No password needed.
+            </p>
+          </div>
+          <div className="welcome-actions">
+            <button className="btn btn-outline btn-block btn-lg" onClick={() => setView('choose')}>
               <ArrowLeft /> Back
             </button>
-            <div className="card">
-              <div className="icon-badge good">
-                <MessageCircle />
-              </div>
-              <h2>Ask your boss for your link</h2>
-              <p>
-                Your boss sends you a link on WhatsApp from {APP_NAME}. Open it on this phone once and you’re in. No password needed.
-              </p>
-            </div>
-          </>
-        ) : demo ? (
-          <>
-            <button
-              className="choice"
-              onClick={async () => {
-                demo.loadSample();
-                await reload();
-              }}
-            >
-              <div className="icon-badge keke">
-                <Sparkles />
-              </div>
-              <div className="grow">
-                <b>See how it works</b>
-                <span>Half a year of sample records. Switch between owner and manager.</span>
-              </div>
-              <ChevronRight />
-            </button>
-            <button className="choice" onClick={() => setView('setup')}>
-              <div className="icon-badge">
-                <KeyRound />
-              </div>
-              <div className="grow">
-                <b>Set up my keke</b>
-                <span>Three short steps. Takes about a minute.</span>
-              </div>
-              <ChevronRight />
-            </button>
-            <p className="small muted" style={{ textAlign: 'center' }}>
-              This version keeps records on this phone.
-            </p>
-          </>
-        ) : (
-          <>
-            <button className="choice" onClick={() => setView('signin')}>
-              <div className="icon-badge keke">
-                <KeyRound />
-              </div>
-              <div className="grow">
-                <b>I own the keke</b>
-                <span>Sign in or create your account</span>
-              </div>
-              <ChevronRight />
-            </button>
-            <button className="choice" onClick={() => setView('manager')}>
-              <div className="icon-badge good">
-                <Wallet />
-              </div>
-              <div className="grow">
-                <b>I send the weekly money</b>
-                <span>Join with the link from your boss</span>
-              </div>
-              <ChevronRight />
-            </button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <Hero />
+          <div className="welcome-actions">
+            {demo ? (
+              <>
+                <button
+                  className="btn btn-primary btn-block btn-lg"
+                  onClick={async () => {
+                    demo.loadSample();
+                    await reload();
+                  }}
+                >
+                  Explore a sample business
+                </button>
+                <button className="btn btn-outline btn-block btn-lg" onClick={() => setView('setup')}>
+                  Set up my business
+                </button>
+                <p className="fine">{IS_PREVIEW_BUILD ? 'Preview version. Records stay on this device.' : 'This version keeps records on this phone.'}</p>
+              </>
+            ) : (
+              <>
+                <button className="btn btn-primary btn-block btn-lg" onClick={() => setView('signin')}>
+                  I own a keke business
+                </button>
+                <button className="btn btn-outline btn-block btn-lg" onClick={() => setView('manager')}>
+                  <MessageCircle /> I remit for an owner
+                </button>
+                <p className="fine">
+                  By continuing you agree to the{' '}
+                  <a href="./terms.html" target="_blank" rel="noreferrer">
+                    Terms
+                  </a>{' '}
+                  and{' '}
+                  <a href="./privacy.html" target="_blank" rel="noreferrer">
+                    Privacy Policy
+                  </a>
+                  .
+                </p>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -178,7 +180,7 @@ function SignIn({ onBack }: { onBack: () => void }) {
           </div>
           )}
         </div>
-        {note && <p style={{ color: 'var(--good)', fontWeight: 600 }}>{note}</p>}
+        {note && <p style={{ color: 'var(--pos)', fontWeight: 600 }}>{note}</p>}
         {error && <p className="form-error">{error}</p>}
         <button className="btn btn-primary btn-block" style={{ minHeight: 56 }} disabled={busy}>
           {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : 'Email me a reset link'}
@@ -225,9 +227,9 @@ export function Join({ code, onDone }: { code: string; onDone: () => void }) {
   }, [cloud, code]);
 
   return (
-    <div className="welcome app">
-      <Hero />
-      <div className="welcome-body">
+    <div className="welcome">
+      <Top />
+      <div className="welcome-hero" style={{ justifyContent: 'flex-start' }}>
         {info === 'loading' ? (
           <p className="muted">Checking your link…</p>
         ) : info ? (
@@ -238,7 +240,7 @@ export function Join({ code, onDone }: { code: string; onDone: () => void }) {
             </p>
             {error && <p className="form-error">{error}</p>}
             <button
-              className="btn btn-primary btn-xl btn-block"
+              className="btn btn-primary btn-lg btn-block"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
