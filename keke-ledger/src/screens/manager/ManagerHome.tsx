@@ -1,4 +1,4 @@
-import { Banknote, CircleCheck, CircleHelp, Copy, MessageCircle, TriangleAlert, Wrench } from 'lucide-react';
+import { Ban, Banknote, CircleCheck, CircleHelp, Copy, Hourglass, MessageCircle, TriangleAlert, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers } from '../../data/hooks';
@@ -87,7 +87,15 @@ export function ManagerHome() {
         {done ? (
           <div>
             <div className="summary-amount" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <CircleCheck size={26} color="var(--pos)" />
+              {settled ? (
+                focus.status === 'waived' ? (
+                  <Ban size={26} color="var(--ink-3)" aria-hidden="true" />
+                ) : (
+                  <CircleCheck size={26} color="var(--pos)" aria-hidden="true" />
+                )
+              ) : (
+                <Hourglass size={26} color="var(--info)" aria-hidden="true" />
+              )}
               {settled ? (focus.status === 'waived' ? 'Excused' : 'Paid') : 'Sent'}
             </div>
             <p className="muted small" style={{ marginTop: 4 }}>

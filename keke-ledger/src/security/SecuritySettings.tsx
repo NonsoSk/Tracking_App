@@ -77,10 +77,9 @@ export function SecuritySettings() {
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Security</h2>
-      </div>
+    <>
+    <h2 className="group-title">Security</h2>
+    <section className="card tight">
       <div className="list">
         {!hasPin ? (
           <button className="list-item" onClick={() => setSettingPin(true)}>
@@ -202,6 +201,7 @@ export function SecuritySettings() {
       {settingPin && <PinSetup onDone={afterPin} onCancel={() => setSettingPin(false)} />}
       {twoStepOpen && twoStep && <TwoStepSheet state={twoStep} onClose={() => setTwoStepOpen(false)} />}
     </section>
+    </>
   );
 }
 

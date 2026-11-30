@@ -9,7 +9,7 @@ function Top() {
   return (
     <div className="welcome-top">
       <div className="brand">
-        <BrandMark size={36} tone="yellow" /> {APP_NAME}
+        <BrandMark size={36} tone="onDark" /> {APP_NAME}
       </div>
     </div>
   );

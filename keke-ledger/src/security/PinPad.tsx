@@ -73,7 +73,7 @@ export function PinPad({
           <X />
         </button>
       )}
-      <BrandMark size={44} tone="yellow" />
+      <BrandMark size={44} tone="onDark" />
       <h2>{title}</h2>
       <p className={`lock-sub${message ? ' err' : ''}`} aria-live="polite">
         {message ?? subtitle ?? ''}

@@ -1,9 +1,21 @@
+import { Check, Clock, Hourglass, Minus, Slash, X } from 'lucide-react';
 import { formatDayMonth, formatMonthShort } from '../domain/dates';
-import type { Week } from '../domain/ledger';
+import type { Week, WeekStatus } from '../domain/ledger';
 import { nairaShort } from '../domain/money';
 import type { ISODate } from '../domain/types';
 
-/** The last 12 weeks as coloured blocks. */
+/** A glyph per week status, so the strip never relies on colour alone. */
+const STRIP: Record<WeekStatus, { Icon: typeof Check; label: string }> = {
+  paid: { Icon: Check, label: 'paid' },
+  awaiting: { Icon: Hourglass, label: 'awaiting confirmation' },
+  partial: { Icon: Minus, label: 'part paid' },
+  missed: { Icon: X, label: 'not paid' },
+  due: { Icon: Clock, label: 'due' },
+  waived: { Icon: Slash, label: 'excused' },
+  upcoming: { Icon: Clock, label: 'upcoming' },
+};
+
+/** The last 12 weeks as blocks, each with a status glyph. */
 export function WeekStrip({ weeks, onPick }: { weeks: Week[]; onPick?: (w: Week) => void }) {
   const last = weeks.slice(-12);
   const pad = 12 - last.length;
@@ -13,15 +25,15 @@ export function WeekStrip({ weeks, onPick }: { weeks: Week[]; onPick?: (w: Week)
         {Array.from({ length: pad }, (_, i) => (
           <span key={`pad${i}`} />
         ))}
-        {last.map((w) => (
-          <button
-            key={w.due}
-            className={`${w.status}${w.late ? ' late' : ''}`}
-            title={`${formatDayMonth(w.due)}: ${w.status}`}
-            aria-label={`Week due ${formatDayMonth(w.due)}, ${w.status}`}
-            onClick={() => onPick?.(w)}
-          />
-        ))}
+        {last.map((w) => {
+          const { Icon, label } = STRIP[w.status];
+          const text = `Week due ${formatDayMonth(w.due)}: ${label}${w.late && w.status === 'paid' ? ', late' : ''}`;
+          return (
+            <button key={w.due} className={`${w.status}${w.late ? ' late' : ''}`} title={text} aria-label={text} onClick={() => onPick?.(w)}>
+              <Icon aria-hidden="true" />
+            </button>
+          );
+        })}
       </div>
       <div className="week-strip-labels" aria-hidden="true">
         {Array.from({ length: pad }, (_, i) => (
@@ -33,6 +45,39 @@ export function WeekStrip({ weeks, onPick }: { weeks: Week[]; onPick?: (w: Week)
           return <span key={w.due}>{newMonth ? formatMonthShort(w.due) : ''}</span>;
         })}
       </div>
+    </div>
+  );
+}
+
+/** Key for the week strip: same colours and glyphs. */
+export function WeekLegend() {
+  const items: { cls: string; status: WeekStatus; text: string }[] = [
+    { cls: 'paid', status: 'paid', text: 'Paid' },
+    { cls: 'awaiting', status: 'awaiting', text: 'To confirm' },
+    { cls: 'partial', status: 'partial', text: 'Part paid' },
+    { cls: 'missed', status: 'missed', text: 'Not paid' },
+    { cls: 'waived', status: 'waived', text: 'Excused' },
+    { cls: 'due', status: 'due', text: 'Due' },
+  ];
+  return (
+    <div className="legend week-legend">
+      {items.map(({ cls, status, text }) => {
+        const { Icon } = STRIP[status];
+        return (
+          <span key={cls}>
+            <i className={cls}>
+              <Icon aria-hidden="true" />
+            </i>
+            {text}
+          </span>
+        );
+      })}
+      <span>
+        <i className="paid late">
+          <Check aria-hidden="true" />
+        </i>
+        Paid late
+      </span>
     </div>
   );
 }

@@ -137,22 +137,29 @@ export function ReceiptPicker({
   onChange,
   label = 'Receipt',
   required,
+  error,
 }: {
   businessId: string;
   value: string | null;
   onChange: (ref: string | null, hash: string | null) => void;
   label?: string;
   required?: boolean;
+  error?: string | null;
 }) {
   const { backend, toast } = useApp();
   const [busy, setBusy] = useState(false);
   return (
     <div className="field">
       <span className="label">
-        {label} {required ? <span className="req">Required</span> : <span className="muted small">(optional)</span>}
+        {label} {required ? <span className="req">Required</span> : <span className="opt">Optional</span>}
       </span>
       {value && <ReceiptImage refValue={value} />}
       {busy && <p className="small muted">Saving photo…</p>}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
       <PhotoButtons
         busy={busy}
         onPhoto={async (blob, hash) => {

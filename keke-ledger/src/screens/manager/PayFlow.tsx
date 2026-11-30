@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CircleCheck, Download, FileImage, MessageCircle, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, FileImage, Hourglass, MessageCircle, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME, IS_PREVIEW_BUILD } from '../../config';
 import { friendlyError, useReady } from '../../data/AppContext';
@@ -191,10 +191,10 @@ export function PayFlow({
     return (
       <div className="status-page" role="dialog" aria-modal="true" aria-label="Remittance submitted">
         <div className="status-top">
-          <div className="status-icon">
-            <CircleCheck />
+          <div className="status-icon" aria-hidden="true">
+            <Hourglass />
           </div>
-          <h2 style={{ fontSize: 18 }}>Remittance submitted</h2>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 600 }}>Remittance submitted</h2>
           <div className="status-amount">{naira(amount ?? 0)}</div>
           <span className="pill awaiting">Awaiting confirmation by {ownerName}</span>
         </div>

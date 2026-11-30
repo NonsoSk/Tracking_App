@@ -1,5 +1,5 @@
 import { Check, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useReady } from '../data/AppContext';
 import { useMemberName } from '../data/hooks';
 import { formatShort } from '../domain/dates';
@@ -40,16 +40,21 @@ export function ExpenseSheet({
   const [note, setNote] = useState(existing?.note ?? '');
   const [receipt, setReceipt] = useState<string | null>(existing?.receipt ?? null);
   const [receiptHash, setReceiptHash] = useState<string | null>(existing?.receiptHash ?? null);
-  const [error, setError] = useState('');
+  const [error, setFieldError] = useState<{ field: 'category' | 'amount' | 'receipt'; msg: string } | null>(null);
+  const setError = (msg: string, field: 'category' | 'amount' | 'receipt' = 'category') => setFieldError(msg ? { field, msg } : null);
+  // Bring the message into view: the field may be scrolled away from the Save button.
+  useEffect(() => {
+    if (error) document.querySelector('.sheet .field-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [error]);
   const [saving, setSaving] = useState(false);
 
   const reviewing = isOwner && existing?.status === 'pending';
   const deductWeek = existing?.deductedFromWeek ?? focus?.due ?? null;
 
   const save = async (status?: Expense['status']) => {
-    if (!category) return setError('Choose what the money was for.');
-    if (!amount || amount <= 0) return setError('Enter how much was spent.');
-    if (!isOwner && !receipt) return setError('Add a photo of the receipt or the new part.');
+    if (!category) return setError('Choose what the money was for.', 'category');
+    if (!amount || amount <= 0) return setError('Enter how much was spent.', 'amount');
+    if (!isOwner && !receipt) return setError('Add a photo of the receipt or the new part.', 'receipt');
     setSaving(true);
     const fields = {
       vehicleId,
@@ -84,7 +89,6 @@ export function ExpenseSheet({
       onClose={onClose}
       actions={
         <>
-          {error && <p className="form-error">{error}</p>}
           {reviewing ? (
             <div className="btn-row">
               <button className="btn btn-danger" onClick={() => save('rejected')} disabled={saving}>
@@ -151,9 +155,22 @@ export function ExpenseSheet({
             );
           })}
         </div>
+        {error?.field === 'category' && (
+          <p className="field-error" role="alert">
+            {error.msg}
+          </p>
+        )}
       </div>
 
-      <AmountInput value={amount} onChange={(v) => { setAmount(v); setError(''); }} label="How much?" />
+      <AmountInput
+        value={amount}
+        onChange={(v) => {
+          setAmount(v);
+          setError('');
+        }}
+        label="How much?"
+        error={error?.field === 'amount' ? error.msg : null}
+      />
 
       <div className="field">
         <span className="label">When?</span>
@@ -192,7 +209,7 @@ export function ExpenseSheet({
         onChange={(r, h) => {
           const used = h ? snapshot.expenses.find((x) => x.receiptHash === h && x.id !== existing?.id) : null;
           if (used) {
-            setError('This photo was already used for another expense. Add the receipt for this one.');
+            setError('This photo was already used for another expense. Add the receipt for this one.', 'receipt');
             return;
           }
           setReceipt(r);
@@ -201,6 +218,7 @@ export function ExpenseSheet({
         }}
         label={isOwner ? 'Receipt' : 'Receipt or photo of the new part'}
         required={!isOwner}
+        error={error?.field === 'receipt' ? error.msg : null}
       />
     </Sheet>
   );

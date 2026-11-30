@@ -35,10 +35,8 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
     <>
       <TopBar title="Settings" eyebrow={snapshot.business.name} />
       <div className="screen">
+        <h2 className="group-title">Business</h2>
         <section className="card">
-          <div className="card-head">
-            <h2>Business</h2>
-          </div>
           <div className="field">
             <label htmlFor="biz-name">Business name</label>
             <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
@@ -83,13 +81,15 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
           )}
         </section>
 
-        <section className="card">
-          <div className="card-head">
-            <h2>Kekes</h2>
-            <button className="btn btn-sm btn-soft" onClick={() => setVehicle('new')}>
-              <Plus /> Add keke
-            </button>
-          </div>
+        <div className="section-title">
+          <h2 className="group-title" style={{ padding: 0, margin: 0 }}>
+            Kekes
+          </h2>
+          <button onClick={() => setVehicle('new')}>
+            <Plus size={16} style={{ verticalAlign: '-3px' }} /> Add keke
+          </button>
+        </div>
+        <section className="card tight">
           <div className="list">
             {ledgers.map(({ vehicle: v }) => (
               <button key={v.id} className="list-item" onClick={() => setVehicle(v)}>
@@ -108,15 +108,21 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
           </div>
         </section>
 
-        <section className="card">
-          <div className="card-head">
-            <h2>People who remit</h2>
-            <button className="btn btn-sm btn-soft" onClick={() => setMember('new')}>
-              <Plus /> Add
-            </button>
-          </div>
+        <div className="section-title">
+          <h2 className="group-title" style={{ padding: 0, margin: 0 }}>
+            People who remit
+          </h2>
+          <button onClick={() => setMember('new')}>
+            <Plus size={16} style={{ verticalAlign: '-3px' }} /> Add
+          </button>
+        </div>
+        <section className="card tight">
           <div className="list">
-            {managers.length === 0 && <p className="muted small">Add the person who sends you the weekly money.</p>}
+            {managers.length === 0 && (
+              <p className="muted small" style={{ padding: '14px 0' }}>
+                Add the person who sends you the weekly money.
+              </p>
+            )}
             {managers.map((m) => (
               <button key={m.id} className="list-item" onClick={() => setMember(m)}>
                 <div className="icon-badge">
@@ -135,10 +141,8 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
           </div>
         </section>
 
-        <section className="card">
-          <div className="card-head">
-            <h2>Records</h2>
-          </div>
+        <h2 className="group-title">Records</h2>
+        <section className="card tight">
           <button className="list-item" onClick={onCheckAlert}>
             <div className="icon-badge">
               <FileSearch />
@@ -178,7 +182,7 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
             </button>
           )}
           {demo && (
-            <p className="small muted">
+            <p className="small muted" style={{ padding: '12px 0 14px', borderTop: '1px solid var(--line-2)' }}>
               This version keeps your records on this phone only. To let your manager use their own phone, put {APP_NAME} online (see the setup guide).
             </p>
           )}
@@ -186,10 +190,8 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
 
         <SecuritySettings />
 
-        <section className="card">
-          <div className="card-head">
-            <h2>Account</h2>
-          </div>
+        <h2 className="group-title">Account</h2>
+        <section className="card tight">
           {cloud && (
             <button className="list-item" onClick={async () => { await cloud.signOut(); await reload(); }}>
               <div className="icon-badge">
@@ -214,7 +216,7 @@ export function SettingsTab({ onCatchUp, onCheckAlert }: { onCatchUp: () => void
               </div>
             </button>
           ) : (
-            <div className="card flat danger">
+            <div className="confirm-danger">
               <p>
                 <b>This deletes {snapshot.business.name} and every record in it, for you and your managers.</b> It can’t be undone. Download a copy first if you
                 want to keep one.

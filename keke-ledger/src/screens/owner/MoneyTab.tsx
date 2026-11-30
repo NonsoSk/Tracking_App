@@ -1,4 +1,4 @@
-import { Plus, Receipt } from 'lucide-react';
+import { Hourglass, Plus, Receipt, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useReady } from '../../data/AppContext';
 import { useLedgers, useMemberName } from '../../data/hooks';
@@ -7,6 +7,7 @@ import { expensesByCategory } from '../../domain/ledger';
 import { naira } from '../../domain/money';
 import type { Expense } from '../../domain/types';
 import { CATEGORIES, Empty, Money } from '../../ui/bits';
+import { ReceiptThumb } from '../../ui/Receipt';
 import { ExpenseSheet } from '../ExpenseSheet';
 import { TopBar } from '../TopBar';
 import { VehicleChips } from './OwnerHome';
@@ -32,25 +33,42 @@ export function MoneyTab() {
     groups.set(k, [...(groups.get(k) ?? []), e]);
   }
 
+  const ownerId = snapshot.members.find((m) => m.role === 'owner')?.id;
   const row = (e: Expense) => {
     const { Icon, label } = CATEGORIES[e.category];
+    const rejected = e.status === 'rejected';
     return (
       <button key={e.id} className="list-item" onClick={() => setOpen(e)}>
-        <div className={`icon-badge ${e.status === 'pending' ? 'keke' : ''}`}>
-          <Icon />
-        </div>
+        {e.receipt ? (
+          <ReceiptThumb refValue={e.receipt} size={44} />
+        ) : (
+          <div className="icon-badge">
+            <Icon />
+          </div>
+        )}
         <div className="grow">
           <div className="title">{e.note || label}</div>
           <div className="sub">
-            {formatShort(e.spentOn)}
-            {e.recordedBy !== snapshot.members.find((m) => m.role === 'owner')?.id ? ` · by ${nameOf(e.recordedBy)}` : ''}
+            {formatShort(e.spentOn)} · {label}
+            {e.recordedBy !== ownerId ? ` · by ${nameOf(e.recordedBy)}` : ''}
             {e.deductedFromWeek ? ' · from weekly money' : ''}
-            {e.status === 'rejected' ? ' · rejected' : ''}
           </div>
         </div>
-        <span className="amount" style={e.status === 'rejected' ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined}>
-          <Money value={e.amount} />
-        </span>
+        <div className="amount-col">
+          <span className="amount" style={rejected ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined}>
+            −<Money value={e.amount} />
+          </span>
+          {e.status === 'pending' && (
+            <span className="pill awaiting">
+              <Hourglass /> To approve
+            </span>
+          )}
+          {rejected && (
+            <span className="pill missed">
+              <X /> Rejected
+            </span>
+          )}
+        </div>
       </button>
     );
   };
@@ -69,32 +87,26 @@ export function MoneyTab() {
       <div className="screen">
         <VehicleChips ledgers={ledgers} value={sel} onChange={setSel} />
         <section className="card">
-          <div className="card-head">
-            <div>
-              <div className="small muted">Spent so far</div>
-              <div className="summary-amount">
-                {naira(total)}
-              </div>
-            </div>
+          <div>
+            <div className="summary-label">Spent so far</div>
+            <div className="summary-amount">{naira(total)}</div>
           </div>
           {byCat.length === 0 ? (
             <Empty icon={<Receipt />}>No spending yet. Tap Add when you pay for a repair, tyres or papers.</Empty>
           ) : (
-            <div className="list" style={{ gap: 12 }}>
+            <div className="list" style={{ gap: 14, borderTop: '1px solid var(--line-2)', paddingTop: 14 }}>
               {byCat.map(({ category, amount }) => {
                 const { Icon, label } = CATEGORIES[category];
                 return (
                   <div key={category} className="cat-row">
                     <Icon size={20} />
                     <div>
-                      <div className="small" style={{ fontWeight: 600 }}>
-                        {label}
-                      </div>
+                      <div style={{ fontWeight: 600, fontSize: '0.9375rem', color: 'var(--ink)' }}>{label}</div>
                       <div className="track">
                         <i style={{ width: `${(amount / total) * 100}%` }} />
                       </div>
                     </div>
-                    <span className="num small" style={{ fontWeight: 700 }}>
+                    <span className="num" style={{ fontWeight: 650, color: 'var(--ink)' }}>
                       {naira(amount)}
                     </span>
                   </div>
@@ -105,24 +117,26 @@ export function MoneyTab() {
         </section>
 
         {pending.length > 0 && (
-          <section className="card attention">
-            <div className="card-head">
+          <section aria-label="To approve">
+            <div className="section-title" style={{ paddingBottom: 8 }}>
               <h2>To approve</h2>
               <span className="count">{pending.length}</span>
             </div>
-            <div className="list">{pending.map(row)}</div>
+            <div className="card tight">
+              <div className="list">{pending.map(row)}</div>
+            </div>
           </section>
         )}
 
         {[...groups.entries()].map(([month, list]) => (
-          <section key={month} className="card">
-            <div className="card-head">
+          <section key={month} aria-label={formatMonthYear(`${month}-01`)}>
+            <div className="section-title" style={{ paddingBottom: 8 }}>
               <h2>{formatMonthYear(`${month}-01`)}</h2>
-              <span className="small muted num">
-                {naira(list.filter((e) => e.status === 'approved').reduce((s, e) => s + e.amount, 0))}
-              </span>
+              <span className="small muted num">{naira(list.filter((e) => e.status === 'approved').reduce((s, e) => s + e.amount, 0))} spent</span>
             </div>
-            <div className="list">{list.map(row)}</div>
+            <div className="card tight">
+              <div className="list">{list.map(row)}</div>
+            </div>
           </section>
         ))}
       </div>

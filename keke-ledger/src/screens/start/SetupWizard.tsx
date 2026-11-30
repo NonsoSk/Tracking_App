@@ -89,7 +89,21 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
             <>
               <div className="field">
                 <label htmlFor="s-biz">Business name</label>
-                <input id="s-biz" className="input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Ada Keke Ventures" maxLength={80} autoFocus />
+                <input
+                  id="s-biz"
+                  className="input"
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  placeholder="e.g. Ada Keke Ventures"
+                  maxLength={80}
+                  autoFocus
+                  aria-invalid={step === 0 && error ? true : undefined}
+                />
+                {step === 0 && error && (
+                  <p className="field-error" role="alert">
+                    {error}
+                  </p>
+                )}
               </div>
               <div className="field">
                 <label htmlFor="s-owner">Your name</label>
@@ -124,7 +138,13 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
                   <input id="s-plate" className="input" value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} placeholder="LSR 123 XY" maxLength={20} />
                 </div>
               </div>
-              <AmountInput label="How much is remitted each week?" value={weekly} onChange={setWeekly} quick={[50_000, 60_000, 70_000]} />
+              <AmountInput
+                label="How much is remitted each week?"
+                value={weekly}
+                onChange={setWeekly}
+                quick={[50_000, 60_000, 70_000]}
+                error={step === 1 && error ? error : null}
+              />
               <div className="field">
                 <span className="label">Which day is it paid?</span>
                 <div className="chips">
@@ -181,7 +201,7 @@ export function SetupWizard({ onBack }: { onBack?: () => void }) {
           )}
         </div>
 
-        {error && <p className="form-error">{error}</p>}
+        {error && step === 2 && <p className="form-error">{error}</p>}
         <button className="btn btn-primary btn-block" style={{ minHeight: 56 }} onClick={next} disabled={saving}>
           {step < 2 ? (
             <>

@@ -1,5 +1,5 @@
 import { Check, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useReady } from '../data/AppContext';
 import { addDays, formatShort } from '../domain/dates';
 import { payableWeeks, type VehicleLedger, type Week } from '../domain/ledger';
@@ -85,6 +85,10 @@ export function PaymentSheet({
   const [note, setNote] = useState(existing?.note ?? '');
   const [receipt, setReceipt] = useState<string | null>(existing?.receipt ?? null);
   const [error, setError] = useState('');
+  // Bring the message into view: the field may be scrolled away from the Save button.
+  useEffect(() => {
+    if (error) document.querySelector('.sheet .field-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [error]);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -119,7 +123,6 @@ export function PaymentSheet({
       onClose={onClose}
       actions={
         <>
-          {error && <p className="form-error">{error}</p>}
           <button className="btn btn-primary btn-block" style={{ minHeight: 56 }} onClick={save} disabled={saving}>
             <Check />
             {saving ? 'Saving…' : isOwner ? 'Save payment' : `I have sent ${amount ? naira(amount) : 'it'}`}
@@ -148,6 +151,7 @@ export function PaymentSheet({
           setError('');
         }}
         quick={[chosen?.remaining ?? 0, chosen?.expected ?? 0, Math.round((chosen?.expected ?? 0) / 2)]}
+        error={error || null}
       />
 
       <div className="field">

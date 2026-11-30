@@ -226,16 +226,14 @@ export function OwnerHome({ onOpen }: { onOpen: (t: OwnerTarget) => void }) {
         </nav>
 
         {!hasPin && (
-          <div className="notice warn">
-            <LockKeyhole />
-            <div className="grow">
+          <div className="notice" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <LockKeyhole style={{ color: 'var(--warn)' }} />
+            <div className="grow small" style={{ minWidth: '12em' }}>
               <b>Protect your records.</b> Set a PIN so nobody who picks up your phone can open the app or delete anything.
-              <div style={{ marginTop: 8 }}>
-                <button className="btn btn-sm btn-dark" onClick={() => setSettingPin(true)}>
-                  Set app PIN
-                </button>
-              </div>
             </div>
+            <button className="btn btn-sm btn-dark" onClick={() => setSettingPin(true)}>
+              Set app PIN
+            </button>
           </div>
         )}
 
@@ -402,7 +400,7 @@ export function OwnerHome({ onOpen }: { onOpen: (t: OwnerTarget) => void }) {
                 {payback.recovered
                   ? 'Keke has paid for itself'
                   : payback.breakEvenDate
-                    ? `Expected ${formatMonthYear(payback.breakEvenDate)}`
+                    ? `Estimated ${formatMonthYear(payback.breakEvenDate)}`
                     : 'No payback date yet'}
               </span>
             </div>

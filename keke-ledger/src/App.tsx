@@ -124,7 +124,7 @@ export function App() {
   } else if (phase === 'loading') {
     body = (
       <div className="welcome" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <BrandMark size={56} tone="yellow" />
+        <BrandMark size={56} tone="onDark" />
       </div>
     );
   } else if (phase === 'error') {
