@@ -273,6 +273,13 @@ export function Users() {
   const [kind, setKind] = useState<'staff' | 'members'>('staff');
   const [q, setQ] = useState('');
   const users = useQuery({ queryKey: ['users', kind, q], queryFn: () => api.users({ kind, q }) });
+  // Staff accounts on an address outside the company domains (Settings) are marked for replacement.
+  const domains = useQuery({ queryKey: ['staff-email-domains'], queryFn: api.staffEmailDomains, staleTime: 60_000 });
+  const outsideCompany = (u: UserRow) => {
+    const list = domains.data ?? [];
+    const staff = u.roles.some((r) => r !== 'community_member' && r !== 'viewer');
+    return kind === 'staff' && staff && list.length > 0 && !!u.email && !list.includes(u.email.split('@')[1]?.toLowerCase() ?? '');
+  };
   const [edit, setEdit] = useState<UserRow | null>(null);
   const [creating, setCreating] = useState(false);
   return (
@@ -296,6 +303,7 @@ export function Users() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-extrabold">{u.full_name}</p>
                       <p className="truncate text-sm text-ink-500">{[u.job_title ?? u.community, u.email?.endsWith('iplgrievance.app') ? formatPhone(u.phone) : u.email ?? formatPhone(u.phone)].filter(Boolean).join(' · ')}</p>
+                      {outsideCompany(u) && <p className="mt-1 inline-flex rounded-full bg-warning-soft px-2 py-0.5 text-xs font-bold text-warning">Not a company email: create a new account on the company address</p>}
                     </div>
                     {u.is_active ? <StatusBadge label="Active" tone="success" size="sm" /> : <StatusBadge label="Disabled" tone="muted" size="sm" />}
                   </div>
@@ -403,6 +411,9 @@ function CreateStaff({ open, onClose }: { open: boolean; onClose: () => void }) 
     finally { setSending(false); }
   };
 
+  const domainList = useQuery({ queryKey: ['staff-email-domains'], queryFn: api.staffEmailDomains, staleTime: 60_000, enabled: open });
+  const domainHint = domainList.data?.length && f.role !== 'viewer'
+    ? `Must be a company address: ${domainList.data.map((d) => '@' + d).join(' or ')}` : undefined;
   return (
     <Modal open={open} onClose={close} title="Add a staff member"
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button>
@@ -412,7 +423,7 @@ function CreateStaff({ open, onClose }: { open: boolean; onClose: () => void }) 
               onClick={async () => { if (await save(async () => { const u = await api.createStaffUser({ ...f, roles: [f.role] }); if (scoped && scopes.length) await api.setScopes(u.id, scopesToPayload(scopes)); }, 'Staff account created. Share the temporary password securely.', [['users'], ['staff-directory']])) close(); }}>Create account</Button>}</>}>
       <div className="space-y-4">
         <Field label="Full name" htmlFor="sfn"><Input id="sfn" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
-        <Field label="Work email" htmlFor="sfe"><Input id="sfe" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Work email" htmlFor="sfe" hint={domainHint}><Input id="sfe" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Job title" htmlFor="sfj" optional><Input id="sfj" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
         <Field label="Role" htmlFor="sfr"><Select id="sfr" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLES.filter(([k]) => k !== 'community_member').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         {mode === 'invite' ? (
@@ -577,6 +588,9 @@ const SETTING_UI: Record<string, { label: string; type: 'number' | 'bool' | 'sel
   overdue_realert_hours: { label: 'Re-alert officers every (hours)', type: 'number' },
   code_offline_grace_hours: { label: 'Offline grace period for codes (hours)', type: 'number' },
   whatsapp_enabled: { label: 'Send WhatsApp notifications', type: 'bool' },
+  staff_email_domains: { label: 'Company email domains for staff (e.g. indorama.com; separate several with commas)', type: 'text' },
+  email_notifications_enabled: { label: 'Email officers when a grievance is assigned to them', type: 'bool' },
+  app_url: { label: 'Portal web address (for links in emails)', type: 'text' },
   monthly_submission_limit: { label: 'Grievances each member may send per month (leave empty for unlimited)', type: 'number' },
   submission_code_required: { label: 'Members need a submission code to send a grievance (switch off to let them send without one)', type: 'bool' },
   phone_otp_required: { label: 'Confirm phone numbers by text-message code at registration', type: 'bool' },
@@ -602,7 +616,7 @@ export function SettingsPage() {
                 <div className="flex-1"><p className="font-semibold">{ui.label}</p><p className="text-sm text-ink-500">{s.description}</p></div>
                 <div className="flex items-center gap-2">
                   {ui.type === 'number' && <Input type="number" aria-label={ui.label} className="h-10 w-24" value={String(v ?? '')} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value === '' ? null : Number(e.target.value) })} />}
-                  {ui.type === 'text' && <Input className="h-10 w-56" value={String(v ?? '')} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value })} />}
+                  {ui.type === 'text' && <Input aria-label={ui.label} className="h-10 w-72" value={String(v ?? '')} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value })} />}
                   {ui.type === 'select' && <Select className="h-10 w-72" value={String(v)} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value })}>{ui.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}
                   {ui.type === 'bool' && <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" checked={v === true} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.checked })} />{v === true ? 'On' : 'Off'}</label>}
                   {changed && <Button size="sm" loading={busy} onClick={async () => { if (await save(() => api.updateSetting(s.key, draft[s.key]), 'Setting saved', [['settings'], ['master']])) setDraft(({ [s.key]: _, ...rest }) => rest); }}>Save</Button>}

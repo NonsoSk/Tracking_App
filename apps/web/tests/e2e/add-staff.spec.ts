@@ -52,3 +52,28 @@ test('Super Admin invites staff by email; they open the link and choose their pa
   await expect(admin.getByText('Ngozi Invite').first()).toBeVisible();
   await expect(admin.getByRole('region', { name: 'Invitations waiting to be accepted' })).toHaveCount(0);
 });
+
+test('with company domains set, staff cannot be added with a personal email', async ({ browser }) => {
+  const admin = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await signIn(admin, 'admin@ipl.test', 'Admin#2026');
+  await admin.goto('/admin/settings');
+  const domains = admin.getByLabel(/Company email domains for staff/);
+  await domains.fill('ipl.test');
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByText('Setting saved')).toBeVisible();
+
+  await admin.goto('/admin/users');
+  await admin.getByRole('button', { name: 'Add staff member' }).click();
+  await expect(admin.getByText('Must be a company address: @ipl.test')).toBeVisible();
+  await admin.getByLabel('Full name').fill('Personal Address');
+  await admin.getByLabel('Work email').fill('personal.address@gmail.com');
+  await admin.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(admin.getByText('Staff must use their company email address.')).toBeVisible();
+  await admin.getByRole('button', { name: 'Cancel' }).click();
+
+  // Back to any address, so the other tests are not affected.
+  await admin.goto('/admin/settings');
+  await domains.fill('');
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByText('Setting saved').first()).toBeVisible();
+});

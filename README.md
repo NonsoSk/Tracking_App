@@ -143,7 +143,8 @@ The source workbooks contain complainant names and phone numbers. **Do not commi
    [`10-update-2026-09-30.sql`](supabase/setup/10-update-2026-09-30.sql), then
    [`11-update-2026-10-01.sql`](supabase/setup/11-update-2026-10-01.sql), then
    [`12-update-2026-10-02.sql`](supabase/setup/12-update-2026-10-02.sql), then
-   [`13-update-2026-10-03.sql`](supabase/setup/13-update-2026-10-03.sql).
+   [`13-update-2026-10-03.sql`](supabase/setup/13-update-2026-10-03.sql), then
+   [`14-update-2026-12-03.sql`](supabase/setup/14-update-2026-12-03.sql).
 2. Authentication → Users → Add user (Auto Confirm) **for yourself only**, then run
    [`01-make-me-super-admin.sql`](supabase/setup/01-make-me-super-admin.sql) with your email.
 3. Deploy `apps/web` on Netlify from this repository ([`netlify.toml`](netlify.toml)) with `VITE_SUPABASE_URL` and
@@ -188,6 +189,34 @@ once texts work).
 
 Officers see the complainant's full details on each grievance: full name, gender, phone (marked **confirmed** when
 it was checked by code), community, email, address, member since and how many grievances they have raised.
+
+### Company email for staff
+
+**Settings → Company email domains for staff**: enter the company domain(s), e.g. `indorama.com` (several separated
+by commas). From then on, staff accounts can only be created or invited with an address on those domains. Viewers
+(community leaders) may use any address. Existing accounts on other addresses are marked in **Users & officers**
+("Not a company email"); create a new account on the company address and disable the old one.
+
+### Email to officers when a grievance is assigned
+
+Every "assigned to you" alert also goes to the officer's email. The `notify-dispatch` Edge Function sends it:
+
+1. **Brevo** (or Resend): create an account, verify the sender address (e.g. the Community Relations mailbox) or,
+   better, the company domain with the DNS records the provider gives your IT team, and create an API key.
+2. Supabase → **Edge Functions → Deploy a new function → Via editor**: name `notify-dispatch`, paste the whole of
+   [`supabase/setup/notify-dispatch.single-file.ts`](supabase/setup/notify-dispatch.single-file.ts) (one file;
+   regenerate it with `scripts/dev/bundle-notify-dispatch.sh` after changing the function), Deploy. In its
+   **Details**, switch **off** "Verify JWT".
+3. **Edge Functions → Secrets**: `BREVO_API_KEY` (or `RESEND_API_KEY`), `EMAIL_FROM`
+   (e.g. `Indorama Grievance Portal <grievance@your-company.com>`, the verified sender) and `DISPATCH_SECRET`
+   (a long random password you make up).
+4. **Database → Extensions**: switch on `pg_cron` and `pg_net`. Then run
+   [`schedule-notifications.sql`](supabase/setup/schedule-notifications.sql) once, with your `DISPATCH_SECRET` and
+   project reference filled in. It sends queued emails every minute and also starts the overdue checks.
+5. **Settings → Portal web address**: the app's address, so emails link straight to the grievance.
+
+**Settings → Email officers when a grievance is assigned** switches the emails off. Emails that could not be sent
+within 48 hours are dropped rather than sent late.
 
 ### Voice and "Correct wording" for officers
 
