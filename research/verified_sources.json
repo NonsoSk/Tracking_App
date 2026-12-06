@@ -1,0 +1,511 @@
+{
+  "checked": "2026-12-06",
+  "items": [
+    {
+      "id": "mbzuai-degree-name",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Exact name of the NLP master's degree (separate MSc or a concentration)",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/academics/msc-programs",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-deadline-fall-2027",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Application deadline(s) for Fall/August 2027 intake, including whether 15 December 2026 5:00 pm UAE time appears",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/academics/msc-programs",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-intake-start",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Intake/start date",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-min-requirements",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Minimum entry requirements (degree subject, GPA)",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-not-yet-graduated",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Rules for applicants not yet graduated",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-english",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: English requirement (IELTS/TOEFL, waivers)",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-gre",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: GRE requirement",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-screening",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Screening / online assessment / interview",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-references",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Number of references and how submitted",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-sop",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Statement of purpose / research statement prompt and word limit",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-documents",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Required documents",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-funding",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Tuition and scholarship/funding",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/admissions/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-fee",
+      "category": "admissions",
+      "fact": "NOT VERIFIED: Application fee",
+      "quote": "",
+      "url": "https://mbzuai.ac.ae/admissions/",
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-timothy-baldwin",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Timothy Baldwin — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-preslav-nakov",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Preslav Nakov — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-monojit-choudhury",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Monojit Choudhury — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-fajri-koto",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Fajri Koto — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-alham-fikri-aji",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Alham Fikri Aji — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-thamar-solorio",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Thamar Solorio — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-hanan-aldarmaki",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Hanan Aldarmaki — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-ted-briscoe",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Ted Briscoe — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-yova-kementchedjhieva",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: Yova Kementchedjhieva — title, department, research interests from official MBZUAI profile",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "mbzuai-faculty-interest-filter",
+      "category": "faculty",
+      "fact": "NOT VERIFIED: MBZUAI NLP faculty with multilingual / low-resource / speech / LLM-evaluation interests",
+      "quote": "",
+      "url": null,
+      "status": "failed"
+    },
+    {
+      "id": "paper-indommlu",
+      "category": "paper",
+      "fact": "\"Large Language Models Only Pass Primary School Exams in Indonesia: A Comprehensive Test on IndoMMLU\" — Fajri Koto, Nurul Aisyah, Haonan Li et al. (4 authors on arXiv) — EMNLP 2023 (Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing) — arXiv:2310.04928 — ACL Anthology: https://aclanthology.org/2023.emnlp-main.760/",
+      "quote": "Although large language models (LLMs) are often pre-trained on large-scale multilingual texts, their reasoning abilities and real-world knowledge are mainly evaluated based on English datasets.",
+      "url": "https://arxiv.org/abs/2310.04928",
+      "status": "verified"
+    },
+    {
+      "id": "paper-arabicmmlu",
+      "category": "paper",
+      "fact": "\"ArabicMMLU: Assessing Massive Multitask Language Understanding in Arabic\" — Fajri Koto, Haonan Li, Sara Shatnawi et al. (13 authors on arXiv) — Findings of ACL 2024 — arXiv:2402.12840 — ACL Anthology: https://aclanthology.org/2024.findings-acl.334/",
+      "quote": "The focus of language model evaluation has transitioned towards reasoning and knowledge-intensive tasks, driven by advancements in pretraining large models.",
+      "url": "https://arxiv.org/abs/2402.12840",
+      "status": "verified"
+    },
+    {
+      "id": "paper-bactrian-x",
+      "category": "paper",
+      "fact": "\"Bactrian-X: Multilingual Replicable Instruction-Following Models with Low-Rank Adaptation\" — Haonan Li, Fajri Koto, Minghao Wu et al. (5 authors on arXiv) — arXiv preprint, 2023 (no venue stated on the arXiv page; not checked in ACL Anthology) — arXiv:2305.15011",
+      "quote": "Instruction tuning has shown great promise in improving the performance of large language models.",
+      "url": "https://arxiv.org/abs/2305.15011",
+      "status": "verified"
+    },
+    {
+      "id": "paper-m4",
+      "category": "paper",
+      "fact": "\"M4: Multi-generator, Multi-domain, and Multi-lingual Black-Box Machine-Generated Text Detection\" — Yuxia Wang, Jonibek Mansurov, Petar Ivanov et al. (15 authors on arXiv) — EACL 2024 (Volume 1: Long Papers) — arXiv:2305.14902 — ACL Anthology: https://aclanthology.org/2024.eacl-long.83/",
+      "quote": "Large language models (LLMs) have demonstrated remarkable capability to generate fluent responses to a wide variety of user queries.",
+      "url": "https://arxiv.org/abs/2305.14902",
+      "status": "verified"
+    },
+    {
+      "id": "paper-do-not-answer",
+      "category": "paper",
+      "fact": "\"Do-Not-Answer: A Dataset for Evaluating Safeguards in LLMs\" — Yuxia Wang, Haonan Li, Xudong Han et al. (5 authors on arXiv) — Findings of EACL 2024 (Anthology title: \"Do-Not-Answer: Evaluating Safeguards in LLMs\") — arXiv:2308.13387 — ACL Anthology: https://aclanthology.org/2024.findings-eacl.61/",
+      "quote": "With the rapid evolution of large language models (LLMs), new and hard-to-predict harmful capabilities are emerging.",
+      "url": "https://arxiv.org/abs/2308.13387",
+      "status": "verified"
+    },
+    {
+      "id": "paper-masakhaner",
+      "category": "paper",
+      "fact": "\"MasakhaNER: Named Entity Recognition for African Languages\" — David Ifeoluwa Adelani, Jade Abbott, Graham Neubig et al. (61 authors on arXiv) — TACL 2021 — arXiv:2103.11811 — ACL Anthology: https://aclanthology.org/2021.tacl-1.66/",
+      "quote": "We take a step towards addressing the under-representation of the African continent in NLP research by creating the first large publicly available high-quality dataset for named entity recognition (NER) in ten African languages, bringing together a variety of stakeholders.",
+      "url": "https://arxiv.org/abs/2103.11811",
+      "status": "verified"
+    },
+    {
+      "id": "paper-afrispeech-200",
+      "category": "paper",
+      "fact": "\"AfriSpeech-200: Pan-African Accented Speech Dataset for Clinical and General Domain ASR\" — Tobi Olatunji, Tejumade Afonja, Aditya Yadavalli et al. (11 authors on arXiv) — TACL 2023 — arXiv:2310.00274 — ACL Anthology: https://aclanthology.org/2023.tacl-1.93/",
+      "quote": "Africa has a very low doctor-to-patient ratio.",
+      "url": "https://arxiv.org/abs/2310.00274",
+      "status": "verified"
+    },
+    {
+      "id": "paper-irokobench",
+      "category": "paper",
+      "fact": "\"IrokoBench: A New Benchmark for African Languages in the Age of Large Language Models\" — David Ifeoluwa Adelani, Jessica Ojo, Israel Abebe Azime et al. (27 authors on arXiv) — NAACL 2025 (Volume 1: Long Papers) — arXiv:2406.03368 — ACL Anthology: https://aclanthology.org/2025.naacl-long.139/",
+      "quote": "Despite the widespread adoption of Large language models (LLMs), their remarkable capabilities remain limited to a few high-resource languages.",
+      "url": "https://arxiv.org/abs/2406.03368",
+      "status": "verified"
+    },
+    {
+      "id": "paper-afrisenti",
+      "category": "paper",
+      "fact": "\"AfriSenti: A Twitter Sentiment Analysis Benchmark for African Languages\" — Shamsuddeen Hassan Muhammad, Idris Abdulmumin, Abinew Ali Ayele et al. (26 authors on arXiv) — EMNLP 2023 — arXiv:2302.08956 — ACL Anthology: https://aclanthology.org/2023.emnlp-main.862/",
+      "quote": "Africa is home to over 2,000 languages from more than six language families and has the highest linguistic diversity among all continents.",
+      "url": "https://arxiv.org/abs/2302.08956",
+      "status": "verified"
+    },
+    {
+      "id": "paper-igbo-english-mt",
+      "category": "paper",
+      "fact": "\"Igbo-English Machine Translation: An Evaluation Benchmark\" — Ignatius Ezeani, Paul Rayson, Ikechukwu Onyenwe et al. (5 authors on arXiv) — arXiv 2020 (arXiv comment: \"4 pages\"; no venue stated on the arXiv page) — arXiv:2004.00648",
+      "quote": "Although researchers and practitioners are pushing the boundaries and enhancing the capacities of NLP tools and methods, works on African languages are lagging.",
+      "url": "https://arxiv.org/abs/2004.00648",
+      "status": "verified"
+    },
+    {
+      "id": "paper-igbo-culture-2026",
+      "category": "paper",
+      "fact": "\"Do Language Models Understand Igbo Culture? Beyond Multiple Choice\" — Blessing Ngozi Uzor, Valdini Douglace Lemofouet, Paula Chikaodinaka Anyanwu et al. (10 authors on arXiv) — arXiv preprint, October 2026 (no venue stated) — arXiv:2610.35168",
+      "quote": "The value of language models for any community depends on whether a model actually understands the culture of the people it intends to serve.",
+      "url": "https://arxiv.org/abs/2610.35168",
+      "status": "verified"
+    },
+    {
+      "id": "paper-llm-judge-reasoning-errors",
+      "category": "paper",
+      "fact": "\"LLMs cannot find reasoning errors, but can correct them given the error location\" — Gladys Tyen, Hassan Mansoor, Victor Cărbune et al. (5 authors on arXiv) — Findings of ACL 2024 — arXiv:2311.08516 — ACL Anthology: https://aclanthology.org/2024.findings-acl.826/",
+      "quote": "In this paper, we show that poor self-correction performance stems from LLMs' inability to find logical mistakes, rather than their ability to correct a known mistake.",
+      "url": "https://arxiv.org/abs/2311.08516",
+      "status": "verified"
+    },
+    {
+      "id": "paper-processbench",
+      "category": "paper",
+      "fact": "\"ProcessBench: Identifying Process Errors in Mathematical Reasoning\" — Chujie Zheng, Zhenru Zhang, Beichen Zhang et al. (9 authors on arXiv) — ACL 2025 (Volume 1: Long Papers) — arXiv:2412.06559 — ACL Anthology: https://aclanthology.org/2025.acl-long.50/",
+      "quote": "As language models regularly make mistakes when solving math problems, automated identification of errors in the reasoning process becomes increasingly significant for their scalable oversight.",
+      "url": "https://arxiv.org/abs/2412.06559",
+      "status": "verified"
+    },
+    {
+      "id": "paper-igbobert",
+      "category": "paper",
+      "fact": "IgboBERT: no paper titled IgboBERT found via arXiv search (title and all-fields search for \"IgboBERT\" returned 0 results). Ezeani et al. 2020 (paper-igbo-english-mt) used as closest verified Igbo NLP paper.",
+      "quote": "",
+      "url": "https://arxiv.org/search/?query=IgboBERT&searchtype=all&abstracts=show&size=25&order=",
+      "status": "not_found"
+    },
+    {
+      "id": "community-masakhane",
+      "category": "community",
+      "fact": "Masakhane: grassroots NLP organisation for African languages. Join via Slack, Google Groups/mailing list, weekly meetings; no prerequisites besides the Code of Conduct.",
+      "quote": "Masakhane is a grassroots organisation whose mission is to strengthen and spur NLP research in African languages, for Africans, by Africans. ... There are no pre-requisites for joining except abiding by our Code of Conduct.",
+      "url": "https://www.masakhane.io/",
+      "status": "verified"
+    },
+    {
+      "id": "community-hausanlp",
+      "category": "community",
+      "fact": "HausaNLP: https://hausanlp.github.io/ redirects (HTTP 301) to http://hausanlp.org/, which this environment's network proxy refused (HTTP 403); WebFetch: getaddrinfo ENOTFOUND hausanlp.org.",
+      "quote": "",
+      "url": "https://hausanlp.github.io/",
+      "status": "failed"
+    },
+    {
+      "id": "community-lanfrica",
+      "category": "community",
+      "fact": "Lanfrica: maps African AI (language resources, datasets, models, applications, policy). Contact info@lanfrica.com; sign-in/sign-up on site.",
+      "quote": "So we built Lanfrica to connect the ecosystem and provide timely evidence to inform the decisions that shape AI in Africa. ... info@lanfrica.com",
+      "url": "https://lanfrica.com/",
+      "status": "verified"
+    },
+    {
+      "id": "community-data-science-nigeria",
+      "category": "community",
+      "fact": "Data Science Nigeria: www.datasciencenigeria.org redirects (301) to datasciencenigeria.org, which the network proxy refused (HTTP 403); WebFetch: getaddrinfo ENOTFOUND.",
+      "quote": "",
+      "url": "https://www.datasciencenigeria.org/",
+      "status": "failed"
+    },
+    {
+      "id": "community-deep-learning-indaba",
+      "category": "community",
+      "fact": "Deep Learning Indaba: grassroots movement of African AI researchers; annual Indaba (2027 edition, 10th anniversary, in South Africa), IndabaX local events, mentorship; join via mailing list (Sauti Yetu newsletter).",
+      "quote": "We are a grassroots movement bringing together African AI researchers and practitioners to build the future of AI in Africa. ... the next annual gathering of the Deep Learning Indaba community and our 10th anniversary is coming to South Africa in 2027!",
+      "url": "https://deeplearningindaba.com/",
+      "status": "verified"
+    },
+    {
+      "id": "community-igboapi",
+      "category": "community",
+      "fact": "IgboAPI (Nkọwa okwu): open-source Igbo language-technology platform/API; recruits Igbo audio recorders and translators; links to Hugging Face, Kaggle, GitHub.",
+      "quote": "Join our team of Igbo audio recorders and translators to help advance Igbo NLP technology ... An advanced, open-source AI platform to promote the Igbo language through language technology",
+      "url": "https://igboapi.com/",
+      "status": "verified"
+    },
+    {
+      "id": "community-lelapa-ai",
+      "category": "community",
+      "fact": "Lelapa AI: company building resource-efficient language AI; product Vulavula (speech-to-text, translation for African languages, contact centres). Contact via \"Book a Demo\"/Sign Up.",
+      "quote": "We build resource-efficient language AI designed to scale globally",
+      "url": "https://lelapa.ai/",
+      "status": "verified"
+    },
+    {
+      "id": "community-intron",
+      "category": "community",
+      "fact": "Intron: African speech AI company; Sahara v2.5 model handles language mixing across 12 African languages. Contact via \"Book a Demo\"/\"Contact Us\". (AfriSpeech not mentioned in fetched homepage text.)",
+      "quote": "Sahara v2.5 understands conversations the way people actually speak — across African languages, accents and natural language mixing.",
+      "url": "https://www.intron.io/",
+      "status": "verified"
+    },
+    {
+      "id": "person-david-adelani-site",
+      "category": "community",
+      "fact": "David Ifeoluwa Adelani: Assistant Professor, School of Computer Science, McGill University; Core Academic Member, Mila; Canada CIFAR AI Chair. Interests: multilingual NLP & speech for low-resource languages. Recruiting 1-2 PhD students for fall 2027 via Mila request for supervision.",
+      "quote": "Assistant Professor at McGill, Core Academic Member at Mila, Canada CIFAR AI Chair ... we work on multilingual NLP, speech processing, vision-language models, post-training and AI safety ... I will be recruiting 1-2 PhD students for fall 2027 (multilinguality, post-training and VLMs for low-resource languages).",
+      "url": "https://dadelani.github.io/",
+      "status": "verified"
+    },
+    {
+      "id": "person-david-adelani-mila",
+      "category": "community",
+      "fact": "Mila profile: Canada CIFAR AI Chair; Assistant professor, McGill University. Research topics: Deep Learning, NLP, Representation Learning, Speech Processing.",
+      "quote": "David Adelani is an assistant professor at McGill University’s School of Computer Science under the Fighting Inequities initiative, and a core academic member of Mila – Quebec Artificial Intelligence Institute.",
+      "url": "https://mila.quebec/en/directory/david-ifeoluwa-adelani",
+      "status": "verified"
+    },
+    {
+      "id": "person-tobi-olatunji",
+      "category": "community",
+      "fact": "Tobi Olatunji: personal site https://www.tobiolatunji.com/ could not be fetched (proxy/DNS failure). Only verified fact: first author of AfriSpeech-200 (see paper-afrispeech-200). Title/affiliation NOT verified.",
+      "quote": "",
+      "url": "https://www.tobiolatunji.com/",
+      "status": "failed"
+    },
+    {
+      "id": "person-shamsuddeen-muhammad",
+      "category": "community",
+      "fact": "Shamsuddeen Hassan Muhammad: https://shmuhammadd.github.io/ could not be fetched (proxy/DNS failure). Only verified fact: first author of AfriSenti (see paper-afrisenti). Title/affiliation NOT verified.",
+      "quote": "",
+      "url": "https://shmuhammadd.github.io/",
+      "status": "failed"
+    },
+    {
+      "id": "lang-glottolog-ehugbo-name",
+      "category": "language",
+      "fact": "Glottolog has no languoid named \"Ehugbo\" (name part search).",
+      "quote": "No matching languoids found for name part \" ehugbo \"",
+      "url": "https://glottolog.org/glottolog?search=Ehugbo",
+      "status": "not_found"
+    },
+    {
+      "id": "lang-glottolog-afikpo",
+      "category": "language",
+      "fact": "Glottolog lists Afikpo as a DIALECT of Igbo, Glottocode afik1238. Classification: Atlantic-Congo > Volta-Congo > Benue-Congo > Igboid > Nuclear Igboid > Central-Northern Igbo > Igbo > Afikpo. No ISO 639-3 code on the dialect entry.",
+      "quote": "Dialect: Afikpo ... Glottocode: afik1238",
+      "url": "https://glottolog.org/resource/languoid/id/afik1238",
+      "status": "verified"
+    },
+    {
+      "id": "lang-glottolog-igbo-parent",
+      "category": "language",
+      "fact": "Parent language Igbo: Glottocode nucl1417, ISO 639-3 \"ibo\" (Glottolog JSON).",
+      "quote": "\"name\": \"Igbo\" ... \"iso639-3\": \"ibo\"",
+      "url": "https://glottolog.org/resource/languoid/id/nucl1417.json",
+      "status": "verified"
+    },
+    {
+      "id": "lang-wikipedia-ehugbo-town",
+      "category": "language",
+      "fact": "Wikipedia \"Ehugbo\" article is about the town (also called Afikpo), Ebonyi State, Nigeria; HQ of Afikpo North LGA; infobox national language Igbo. Not a language article.",
+      "quote": "Ehugbo (pronunciationⓘ) often referred to as Afikpo, is the second largest urban area in Ebonyi State, Nigeria.",
+      "url": "https://en.wikipedia.org/wiki/Ehugbo",
+      "status": "verified"
+    },
+    {
+      "id": "lang-wikipedia-afikpo-north",
+      "category": "language",
+      "fact": "https://en.wikipedia.org/wiki/Afikpo resolves to \"Afikpo North\" (LGA). States the major language is a localised form of Igbo called \"Ehugbo Language\".",
+      "quote": "The major language is a more localised form of the Igbo language known as the 'Ehugbo Language'.",
+      "url": "https://en.wikipedia.org/wiki/Afikpo",
+      "status": "verified"
+    },
+    {
+      "id": "lang-wikipedia-igbo-dialects-list",
+      "category": "language",
+      "fact": "Wikipedia \"Igbo language\" infobox lists Afikpo among Igbo dialects; ISO 639-3 ibo; Glottolog nucl1417.",
+      "quote": "Dialects Afikpo, Enuani , Eche, Egbema, Mbaise, ... ISO 639-3 ibo Glottolog nucl1417",
+      "url": "https://en.wikipedia.org/wiki/Igbo_language",
+      "status": "verified"
+    },
+    {
+      "id": "lang-wikipedia-ehugbo-language-page",
+      "category": "language",
+      "fact": "No English Wikipedia article \"Ehugbo language\" (HTTP 404).",
+      "quote": "",
+      "url": "https://en.wikipedia.org/wiki/Ehugbo_language",
+      "status": "not_found"
+    },
+    {
+      "id": "lang-resources",
+      "category": "language",
+      "fact": "No Ehugbo-specific NLP/language resources were verified on Glottolog or Wikipedia in this check.",
+      "quote": "",
+      "url": null,
+      "status": "not_found"
+    }
+  ],
+  "failedUrls": [
+    {
+      "url": "https://mbzuai.ac.ae/academics/msc-programs",
+      "error": "HTTP 403 (MBZUAI WAF block page) via curl and WebFetch"
+    },
+    {
+      "url": "https://mbzuai.ac.ae/admissions/",
+      "error": "HTTP 403 via WebFetch"
+    },
+    {
+      "url": "https://mbzuai.ac.ae/study/admission-process/",
+      "error": "HTTP 403 via WebFetch"
+    },
+    {
+      "url": "https://mbzuai.ac.ae/ (MSc NLP programme page, FAQ, important dates, scholarships, faculty profiles)",
+      "error": "Not fetched: link could not be followed from blocked page; further automated retries against the WAF were not attempted"
+    },
+    {
+      "url": "https://hausanlp.github.io/",
+      "error": "HTTP 301 to http://hausanlp.org/; hausanlp.org refused by network proxy (HTTP 403) / WebFetch ENOTFOUND"
+    },
+    {
+      "url": "https://www.datasciencenigeria.org/",
+      "error": "HTTP 301 to datasciencenigeria.org; refused by network proxy (HTTP 403) / WebFetch ENOTFOUND"
+    },
+    {
+      "url": "https://shmuhammadd.github.io/",
+      "error": "curl connection failed (000) / WebFetch ENOTFOUND"
+    },
+    {
+      "url": "https://www.tobiolatunji.com/",
+      "error": "curl connection failed (000) / WebFetch ENOTFOUND"
+    },
+    {
+      "url": "https://www.intron.io/about-us",
+      "error": "HTTP 404"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Ehugbo_language",
+      "error": "HTTP 404 (no such article)"
+    },
+    {
+      "url": "https://export.arxiv.org/api/query",
+      "error": "refused by network proxy (HTTP 403); arxiv.org HTML search/abs pages used instead"
+    },
+    {
+      "url": "https://aclanthology.org/2020.lrec-1.307/",
+      "error": "Exists but is a different paper (Inuktitut transcription); Ezeani et al. 2020 not located in ACL Anthology"
+    }
+  ]
+}
