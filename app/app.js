@@ -617,7 +617,41 @@
     if (tt) tt.textContent = (TABS.find((t) => t[0] === ui.tab) || [0, ""])[1];
     const foot = $("#sidefoot");
     if (foot) foot.innerHTML = `<div class="sf-ring">${ring(wk / TOTAL, 52, 5)}<span class="mono">${n === 0 ? "–" : wk}</span></div>
-      <div><p class="sf-k">${n === 0 ? `Starts ${fmt(PLAN.start, { weekday: "short", day: "numeric", month: "short" })}` : n > TOTAL ? "Programme period ended" : `Week ${wk} of 52`}</p><p class="sf-v">${pct(overallPct())} of essential items done</p></div>`;
+      <div style="flex:1;min-width:0"><p class="sf-k">${n === 0 ? `Starts ${fmt(PLAN.start, { weekday: "short", day: "numeric", month: "short" })}` : n > TOTAL ? "Programme period ended" : `Week ${wk} of 52`}</p><p class="sf-v">${pct(overallPct())} of essential items done</p>${install.state === "available" ? `<button type="button" class="btn sm sf-install" data-act="install-app">Install as an app</button>` : ""}</div>`;
+  }
+
+  // ---------- install as an app (Claude desktop app) ----------
+  const install = { desktop: null, state: "unknown" };
+  function drawIcon() {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 0, 256, 256); grad.addColorStop(0, "#0b56e0"); grad.addColorStop(1, "#001d63");
+    g.fillStyle = grad; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 256, 256, 56) : g.rect(0, 0, 256, 256); g.fill();
+    g.fillStyle = "#ffffff"; g.beginPath(); g.arc(128, 128, 84, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#0033a1"; g.font = "900 112px 'Nunito Sans', 'Segoe UI', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Ẹ", 128, 122);
+    return c.toDataURL("image/png");
+  }
+  async function initInstall() {
+    if (!window.claude || typeof window.claude.use !== "function") { install.state = "unavailable"; return; }
+    try { install.desktop = await window.claude.use("desktop"); } catch (e) { install.desktop = null; }
+    const d = install.desktop;
+    if (d && d.app && d.app.dock) d.app.dock.setIcon(drawIcon()).catch(() => {});
+    try { install.state = d && d.install ? await d.install.state() : "unavailable"; } catch (e) { install.state = "unavailable"; }
+    if (d && d.app) install.state = "inapp";
+    renderTabs();
+    if (ui.tab === "settings") rerender();
+  }
+  function installPanel() {
+    const st = install.state;
+    const btn = st === "available" ? `<button type="button" class="btn primary" data-act="install-app">Install as an app</button>`
+      : st === "installed" ? `${install.desktop && install.desktop.install && install.desktop.install.open ? `<button type="button" class="btn primary" data-act="open-app">Open the installed app</button>` : ""}<span class="pill good">Installed on this computer</span>` : "";
+    return `<section class="panel install-panel"><h3>Install the planner as an app</h3>
+      ${st === "inapp" ? `<p>You're using the installed app. Your data is the same everywhere you sign in to Claude.</p>` : btn ? `<p>Get its own window and icon on this computer, so you can open it without going through Claude first.</p><div class="actions">${btn}</div>` : ""}
+      <p class="eyebrow">On a computer (Mac or Windows)</p>
+      <ol class="install-steps"><li>Install the Claude desktop app from claude.ai/download and sign in.</li><li>Open this planner's link in the Claude desktop app.</li><li>Press <b>Install as an app</b> here (or “Install as app” in the artifact's menu).</li><li>Open “Ẹhugbo AI Research Planner” from your Dock, Start menu or Applications.</li></ol>
+      <p class="eyebrow">On a phone</p>
+      <ol class="install-steps"><li>Open the planner's link in Safari (iPhone) or Chrome (Android), signed in to Claude.</li><li>iPhone: Share › <b>Add to Home Screen</b>. Android: ⋮ menu › <b>Add to Home screen</b>.</li><li>Tap the new icon to open the planner directly.</li></ol>
+      <p class="small muted">Everything stays in sync because it all saves to your Claude account. The phone icon is a shortcut to the same page; the Claude phone apps can't install it as a separate app.</p></section>`;
   }
 
   function render() {
@@ -1800,7 +1834,7 @@
         <div class="actions">${ui.confirm === "reset" ? `<span class="confirm">Erase everything in this planner (a restore point is kept)? <button type="button" class="btn danger" data-act="reset">Erase</button><button type="button" class="btn ghost" data-act="cancel-confirm">Cancel</button></span>` : `<button type="button" class="btn ghost" data-act="ask-reset">Erase all data…</button>`}</div></section>`;
     }
     const mode = ls.get(THEME_KEY) || "system";
-    return head + `<section class="panel"><h3>Appearance</h3>
+    return head + installPanel() + `<section class="panel"><h3>Appearance</h3>
         <div class="seg">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, t]) => `<button type="button" class="${mode === k ? "on" : ""}" data-act="theme-mode" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join("")}</div>
         <p class="muted small">Saved on this device.</p></section>
       <section class="panel"><h3>About you</h3><div class="fields">${field("name", "Your name", "")}</div>
@@ -1928,6 +1962,18 @@
       case "theme": setTheme(effectiveTheme() === "dark" ? "light" : "dark"); renderTabs(); if (ui.tab === "settings") rerender(); break;
       case "theme-mode": setTheme(ds.mode); rerender(); break;
       case "toggle-more": ui.more = !ui.more; renderTabs(); break;
+      case "install-app": {
+        const d = install.desktop;
+        if (!d || !d.install) { showToast("Open this page in the Claude desktop app to install it."); break; }
+        d.install.request().then((r) => {
+          if (r === "installed") { install.state = "installed"; showToast("Installing: open “Ẹhugbo AI Research Planner” from your apps."); }
+          else if (r === "cancelled") showToast("Not installed.");
+          else showToast("Installing isn't available here. Use the Claude desktop app.");
+          renderTabs(); if (ui.tab === "settings") rerender();
+        }).catch(() => showToast("Installing isn't available here. Use the Claude desktop app."));
+        break;
+      }
+      case "open-app": { const d = install.desktop; if (d && d.install && d.install.open) d.install.open().catch(() => {}); break; }
       case "close-drawer": closeDrawer(); break;
       case "cancel-confirm": ui.confirm = null; if (ui.drawer) renderOverlay(true); else rerender(); break;
       // Today
@@ -2213,4 +2259,5 @@
   window.__planner.learn = L;
 
   Store.init(render);
+  initInstall();
 })();
