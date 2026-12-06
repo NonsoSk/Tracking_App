@@ -24,14 +24,19 @@ Data is saved in the browser. When the app is published as a Claude artifact, it
 | `app/research.js` | Topic taxonomy, the flagship and two companion projects (all *proposed*), the 3 seed phrases and the verified-sources register. |
 | `app/network.js` | Help categories, regions, roles, verified people and communities, outreach stages, transparent fit criteria, message templates and search builders. |
 | `app/admissions.js` | The programme record (MBZUAI; every fact *Needs verification*), the editable sprint from 7 Dec and the statement-of-purpose sections. |
-| `app/app.js` | The app: Lagos clock, storage with migration and sync, and all 10 screens. |
+| `app/learn.js` | Learning materials and the in-app tutor: file reading (PDF via pdf.js, text/Markdown, notebooks, CSV), page-quality checks and recovery, 3-day plans with time estimates and shortfalls, lessons, answer checking, the tutor conversation, mastery, the Unicorn course clock, and overlap with the 52-week roadmap. |
+| `app/lessons-seed.js` | Authored lessons for Day 1 of the scikit-learn material (with answer rubrics), the concept map that links course lessons to roadmap weeks, and the seed flagship contributions. |
+| `app/vendor/pdfjs/` | pdf.js 3.11.174 (Apache-2.0), bundled so PDFs can be read offline and inside the artifact. |
+| `app/app.js` | The app: Lagos clock, storage with migration and sync, and all 11 screens. |
 | `app/index.html` | The page shell and styles. |
 | `app/legacy/` | The archived Fintech ML Ledger content. It is not loaded, except a small index used to label old progress. |
-| `app/tests/e2e.test.js` | End-to-end tests (Playwright). |
+| `app/tests/e2e.test.js` | End-to-end tests for the planner (Playwright). |
+| `app/tests/tutor.test.js` | End-to-end tests for materials and the tutor: real generated PDFs, a scanned page, a revised copy, answer checking, sessions, conflicts, phone, and artifact mode with a simulated Claude runtime. |
 
 ## Tests
 
 ```bash
 cd app && python3 -m http.server 8765 &
 node tests/e2e.test.js
+node tests/tutor.test.js
 ```

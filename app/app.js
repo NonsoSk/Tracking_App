@@ -131,8 +131,12 @@
     studies: { semesterStart: "", semesterEnd: "", courses: [], classes: [], deadlines: [], materials: [], _updated: 0 },
     admissions: { profile: clone(DEFAULT_PROFILE), apps: {}, custom: [], archive: null, _updated: 0 },
     research: { projects: {}, custom: [], phrases: {}, phrasesSeeded: false, evidence: {}, compBChoice: "", _updated: 0 },
+    course: { name: "Unicorn machine learning training", totalWeeks: 12, manualWeek: 4, manualSetOn: "2026-12-06", week1Start: "", weekStatus: {}, notes: "", _updated: 0 },
   };
-  const DOCS = ["settings", "progress", "studies", "admissions", "research"];
+  const DOCS = ["settings", "progress", "studies", "admissions", "research", "course"];
+  // Per-item collections: each item is its own cloud document (db documents are capped at 256 KiB).
+  const COLLS = { prospects: "crm/prospects", mats: "learn/mats", tutor: "learn/tutor" };
+  let L = null; // the learning-materials and tutor module (learn.js), created before Store.init
 
   function seedPrior(progress) {
     if (!PRIOR || progress.priorSeeded) return;
@@ -166,10 +170,12 @@
     d.progress.plans = Object.assign({}, (o.progress || {}).plans || {});
     if (!d.progress.plans[PID]) d.progress.plans[PID] = freshPlanProgress();
     d.progress.plans[PID] = Object.assign(freshPlanProgress(), d.progress.plans[PID]);
-    d.prospects = isObj(o.prospects) ? o.prospects : {};
+    Object.keys(COLLS).forEach((c) => { d[c] = isObj(o[c]) ? o[c] : {}; });
+    d.course = Object.assign(clone(DEFAULTS.course), isObj(o.course) ? o.course : {});
     seedPrior(d.progress);
     seedResearch(d.research);
     seedApps(d.admissions);
+    if (L) L.seedInto(d);
     d.settings.schema = SCHEMA;
     d.settings.planId = PID;
     return d;
@@ -203,7 +209,8 @@
       studies: Object.assign(clone(DEFAULTS.studies), src.studies || {}),
       admissions: { profile, apps: {}, custom: [], archive: { from: "Fintech ML Ledger", recs: ad1.recs || {}, custom: ad1.custom || [], sprint: ad1.sprint || {}, profileDirection: DIRECTION_FIELDS.reduce((a, k) => { if (pf1[k]) a[k] = pf1[k]; return a; }, {}) } },
       research: clone(DEFAULTS.research),
-      prospects: {},
+      course: clone(DEFAULTS.course),
+      prospects: {}, mats: {}, tutor: {},
     };
     // Old ticks, hours, streaks and shipped projects belong to the old plan: they stay in the legacy snapshot only.
     Object.values(src.prospects || {}).forEach((p) => {
@@ -268,18 +275,20 @@
       const db = this.db;
       const snaps = await Promise.all(DOCS.map((k) => db.doc(`${this.base}/${k}`).get()));
       const legacySnap = await db.doc(`${this.base}/legacy`).get();
-      const pros = await db.collection(`${this.base}/crm/prospects`).get();
       let remote = {};
       snaps.forEach((s, i) => { if (s.exists) remote[DOCS[i]] = s.data(); });
-      remote.prospects = {};
-      if (!pros.empty) pros.docs.forEach((d) => { remote.prospects[d.id] = clone(d.data()); });
+      for (const c of Object.keys(COLLS)) {
+        const q = await db.collection(`${this.base}/${COLLS[c]}`).get();
+        remote[c] = {};
+        if (!q.empty) q.docs.forEach((d) => { remote[c][d.id] = clone(d.data()); });
+      }
       let remoteLegacy = legacySnap.exists ? legacySnap.data() : null;
       // A cloud still on the old schema is migrated here; the old copy goes to the legacy doc first.
       const remoteIsV1 = !!remote.settings && !remote.settings.schema;
       if (remoteIsV1) {
         const m = migrateV1(remote, MIGRATED_STAMP);
         if (!remoteLegacy) { remoteLegacy = m.legacy; await db.doc(`${this.base}/legacy`).set(clone(m.legacy)); }
-        remote = Object.assign({}, m.data, { prospects: m.data.prospects });
+        remote = Object.assign({}, m.data, { prospects: m.data.prospects, mats: {}, tutor: {} });
         DOCS.forEach((k) => { remote[k]._updated = MIGRATED_STAMP; });
       }
       if (remoteLegacy) { this.legacy = remoteLegacy; ls.set(LS_LEGACY, JSON.stringify(remoteLegacy)); }
@@ -294,19 +303,23 @@
         if (stampOf(loc) > stampOf(rem)) { merged[k] = loc; push.push(k); }
         else { merged[k] = rem; if (remoteIsV1) push.push(k); }
       });
-      merged.prospects = {};
-      const pushP = [];
-      const ids = new Set([...Object.keys(this.data.prospects || {}), ...Object.keys(remote.prospects || {})]);
-      ids.forEach((pid) => {
-        const loc = (this.data.prospects || {})[pid];
-        const rem = (remote.prospects || {})[pid];
-        if (loc && (!rem || stampOf(loc) > stampOf(rem))) { merged.prospects[pid] = loc; pushP.push(pid); }
-        else { merged.prospects[pid] = rem; if (remoteIsV1) pushP.push(pid); }
+      const pushI = [];
+      Object.keys(COLLS).forEach((c) => {
+        merged[c] = {};
+        const ids = new Set([...Object.keys(this.data[c] || {}), ...Object.keys(remote[c] || {})]);
+        ids.forEach((id) => {
+          const loc = (this.data[c] || {})[id];
+          const rem = (remote[c] || {})[id];
+          if (loc && (!rem || stampOf(loc) > stampOf(rem))) { merged[c][id] = loc; pushI.push([c, id]); }
+          else { merged[c][id] = rem; if (remoteIsV1) pushI.push([c, id]); }
+        });
       });
       this.data = hydrate(merged);
+      // Seeded items that never existed in the cloud are uploaded once.
+      Object.keys(COLLS).forEach((c) => Object.keys(this.data[c]).forEach((id) => { if (!(remote[c] || {})[id] && !pushI.some((x) => x[0] === c && x[1] === id)) pushI.push([c, id]); }));
       this.cacheLocal();
       push.forEach((k) => this.write(k));
-      pushP.forEach((pid) => this.writeProspect(pid));
+      pushI.forEach(([c, id]) => this.writeItem(c, id));
     },
     queue(key, fn) {
       this.dirty.add(key);
@@ -318,18 +331,33 @@
     debounce(key, fn) {
       this.dirty.add(key);
       clearTimeout(this.timers[key]);
-      this.timers[key] = setTimeout(() => this.queue(key, fn), 700);
+      this.pending = this.pending || {};
+      this.pending[key] = fn;
+      this.timers[key] = setTimeout(() => { delete this.pending[key]; this.queue(key, fn); }, 700);
+    },
+    // Send waiting writes at once (the page is being hidden or closed).
+    flushNow() {
+      Object.entries(this.pending || {}).forEach(([key, fn]) => { clearTimeout(this.timers[key]); this.queue(key, fn); });
+      this.pending = {};
     },
     write(docName) {
       if (!this.db) return;
       this.debounce(docName, () => this.db.doc(`${this.base}/${docName}`).set(clone(this.data[docName])));
     },
-    writeProspect(pid) {
+    writeItem(c, id) {
       if (!this.db) return;
-      this.debounce("p:" + pid, () => {
-        const p = this.data.prospects[pid];
-        return p ? this.db.doc(`${this.base}/crm/prospects/${pid}`).set(clone(p)) : null;
+      this.debounce(c + ":" + id, () => {
+        const x = this.data[c][id];
+        return x ? this.db.doc(`${this.base}/${COLLS[c]}/${id}`).set(clone(x)) : null;
       });
+    },
+    writeProspect(pid) { this.writeItem("prospects", pid); },
+    saveItem(c, id) {
+      const x = this.data[c][id];
+      if (!x) return;
+      x._updated = Date.now();
+      this.cacheLocal();
+      this.writeItem(c, id);
     },
     save(docName) {
       this.data[docName]._updated = Date.now();
@@ -351,15 +379,17 @@
     },
     saveAll() {
       DOCS.forEach((k) => this.save(k));
-      Object.keys(this.data.prospects).forEach((pid) => this.saveProspect(pid));
+      Object.keys(COLLS).forEach((c) => Object.keys(this.data[c]).forEach((id) => this.saveItem(c, id)));
     },
-    retry() { DOCS.forEach((k) => this.write(k)); Object.keys(this.data.prospects).forEach((pid) => this.writeProspect(pid)); },
+    retry() { DOCS.forEach((k) => this.write(k)); Object.keys(COLLS).forEach((c) => Object.keys(this.data[c]).forEach((id) => this.writeItem(c, id))); },
     // Keep a restore point before anything replaces the data (import or reset).
     keepRestorePoint(reason) {
       ls.set(LS_RESTORE, JSON.stringify({ at: new Date().toISOString(), reason, data: this.data, legacy: this.legacy }));
     },
   };
   window.addEventListener("online", () => { if (Store.db && Store.dirty.size) Store.retry(); });
+  window.addEventListener("pagehide", () => Store.flushNow());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") Store.flushNow(); });
   const S = () => Store.data.settings;
   const P = () => Store.data.progress;
   const PP = () => Store.data.progress.plans[PID];
@@ -370,7 +400,7 @@
 
   // ---------- UI state (per-viewer conveniences) ----------
   const TABS = [
-    ["today", "Today"], ["roadmap", "Roadmap"], ["projects", "Projects"], ["admissions", "Admissions"], ["mentors", "Mentors"],
+    ["today", "Today"], ["training", "Training"], ["roadmap", "Roadmap"], ["projects", "Projects"], ["admissions", "Admissions"], ["mentors", "Mentors"],
     ["finder", "Finder"], ["messages", "Messages"], ["studies", "Studies"], ["progress", "Progress"], ["settings", "Settings"],
   ];
   const UI_TAB = "ehugbo-ui-tab";
@@ -470,6 +500,7 @@
     hours: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     play: '<path d="M8 5v14l11-7z"/>',
+    training: '<path d="M4 5.5C7 4 9.5 4 12 6c2.5-2 5-2 8-.5V19c-3-1.5-5.5-1.5-8 .5-2.5-2-5-2-8-.5z"/><path d="M12 6v13.5"/>',
     book: '<path d="M4 5.5C7 4 9.5 4 12 6c2.5-2 5-2 8-.5V19c-3-1.5-5.5-1.5-8 .5-2.5-2-5-2-8-.5z"/><path d="M12 6v13.5"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
@@ -570,7 +601,7 @@
     $("#tabs").innerHTML = TABS.map(([id, t]) => `<button type="button" role="tab" class="tab${ui.tab === id ? " on" : ""}" data-tab="${id}" aria-selected="${ui.tab === id}">${icon(id)}<span>${t}</span></button>`).join("");
     const n = weekNow();
     const wk = Math.min(Math.max(n, 0), TOTAL);
-    const BOTTOM = ["today", "roadmap", "projects", "admissions"];
+    const BOTTOM = ["today", "training", "roadmap", "admissions"];
     const inMore = !BOTTOM.includes(ui.tab);
     const bn = $("#bottomnav");
     if (bn) bn.innerHTML = BOTTOM.map((id) => `<button type="button" class="bn${ui.tab === id && !ui.more ? " on" : ""}" data-tab="${id}">${icon(id)}<span>${TABS.find((t) => t[0] === id)[1]}</span></button>`).join("")
@@ -591,7 +622,7 @@
 
   function render() {
     renderTabs();
-    const views = { today: vToday, roadmap: vRoadmap, projects: vProjects, admissions: vAdmissions, mentors: vMentors, finder: vFinder, messages: vMessages, studies: vStudies, progress: vProgress, settings: vSettings };
+    const views = { training: () => L.vTraining(), today: vToday, roadmap: vRoadmap, projects: vProjects, admissions: vAdmissions, mentors: vMentors, finder: vFinder, messages: vMessages, studies: vStudies, progress: vProgress, settings: vSettings };
     $("#view").innerHTML = `<div class="view-in">${(views[ui.tab] || vToday)()}</div>`;
     renderOverlay();
     renderSyncBadge();
@@ -609,7 +640,7 @@
     const keepScroll = o.querySelector(".drawer") ? o.querySelector(".drawer").scrollTop : 0;
     o.hidden = false;
     document.body.classList.add("locked");
-    const label = { contact: "Contact details", phrase: "Phrase", material: "Study block", programme: "Programme" }[ui.drawer.kind] || "Details";
+    const label = { contact: "Contact details", phrase: "Phrase", addmat: "Add learning material", programme: "Programme" }[ui.drawer.kind] || "Details";
     o.innerHTML = `<div class="drawer-scrim" data-act="close-drawer"></div>
       <aside class="drawer" role="dialog" aria-modal="true" aria-label="${label}">
         <button type="button" class="x drawer-x" data-act="close-drawer" aria-label="Close">×</button>
@@ -623,7 +654,7 @@
     const d = ui.drawer;
     if (d.kind === "contact") return contactForm(d.id === "new" ? (d.prefill || {}) : PR()[d.id] || {});
     if (d.kind === "phrase") return phraseForm(d.id === "new" ? {} : R().phrases[d.id] || {});
-    if (d.kind === "material") return materialAddForm();
+    if (d.kind === "addmat") return L.addMaterialForm(d.prefill || {});
     if (d.kind === "programme") return programmeForm();
     return "";
   }
@@ -641,7 +672,7 @@
   function segtabs(scope, options, current, cls) {
     return `<div class="segtabs${cls ? " " + cls : ""}" role="tablist">${options.map(([k, t, badge]) => `<button type="button" role="tab" class="st${current === k ? " on" : ""}" data-sub="${scope}:${k}" aria-selected="${current === k}"><span>${t}</span>${badge != null && badge !== "" ? `<span class="st-b">${badge}</span>` : ""}</button>`).join("")}</div>`;
   }
-  const PAGE_ART = { roadmap: "bars", projects: "wave", admissions: "doc", mentors: "nodes", finder: "nodes", messages: "chat", studies: "books", progress: "bars", settings: "nodes" };
+  const PAGE_ART = { training: "book", roadmap: "bars", projects: "wave", admissions: "doc", mentors: "nodes", finder: "nodes", messages: "chat", studies: "books", progress: "bars", settings: "nodes" };
   function pageHead(eyebrow, title, lede, right) {
     const a = PAGE_ART[ui.tab];
     return `<header class="phead">${a ? `<div class="ph-art">${art(a)}</div>` : ""}<div class="ph-text"><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}</div>${right ? `<div class="ph-right">${right}</div>` : ""}</header>`;
@@ -649,94 +680,9 @@
   const countKeys = (keys) => `${doneOf(keys)}/${keys.length}`;
   const initials = (name) => (name || "?").trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 
-  // ---------- materials: separate 3-day plans per class document ----------
-  const allMaterials = () => [...MAT, ...(ST().materials || [])];
-  const matOf = (id) => allMaterials().find((m) => m.id === id);
-  const bkey = (m, b) => `${m.id}:${b.id}`;
+  // ---------- materials: see learn.js (Training tab) ----------
   const mst = (k) => P().materials[k] || {};
-  const blocksOf = (m) => m.days.flatMap((d) => d.blocks.map((b) => Object.assign({ day: d.d }, b)));
-  const blockPages = (m, b) => mst(bkey(m, b)).pages || b.pages;
-  const blockDone = (m, b) => mst(bkey(m, b)).state === "done";
-  function resumeTarget() {
-    const r = P().resume;
-    const firstOpen = (m) => blocksOf(m).find((x) => !blockDone(m, x));
-    if (r) {
-      const m = matOf(r.material);
-      if (m) {
-        const b = blocksOf(m).find((x) => x.id === r.block);
-        if (b && !blockDone(m, b)) return { m, b };
-        const nx = firstOpen(m);
-        if (nx) return { m, b: nx };
-      }
-    }
-    for (const m of allMaterials()) { const nx = firstOpen(m); if (nx) return { m, b: nx }; }
-    return null;
-  }
-  const blockLabel = (m, b) => `Day ${b.day}, Block ${blocksOf(m).filter((x) => x.day === b.day).findIndex((x) => x.id === b.id) + 1}`;
-  function setResume(m, b) { P().resume = { material: m.id, block: b.id }; }
-
-  function blockView(m, b) {
-    const k = bkey(m, b);
-    const s = mst(k);
-    const fb = (s.feedback || []).map((f) => `<li class="${f.ok ? "ok" : "fix"}">${f.ok ? "✓" : "↻"} ${esc(f.text)}</li>`).join("");
-    const dataTable = b.data ? `<table class="mini"><caption class="muted small">${esc(b.dataNote || "")}</caption><thead><tr><th>Recording</th><th>Seconds</th><th>Label</th></tr></thead><tbody>${b.data.map((r) => `<tr><td>${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table>` : "";
-    const isResume = P().resume && P().resume.material === m.id && P().resume.block === b.id;
-    return `<article class="panel block-view" id="block-${esc(b.id)}">
-      <div class="bv-head"><div><p class="eyebrow">${esc(m.title)} · ${blockLabel(m, b)} · pp. <span class="mono">${esc(blockPages(m, b))}</span>${b.pagesEstimated && !s.pages ? ` <span class="muted">(estimate; edit below)</span>` : ""}</p>
-        <h3>${esc(b.title)}</h3><p class="muted small">About ${b.mins} min${s.source === "prior" ? " · recorded from your earlier session" : ""}</p></div>
-        <div class="bv-state">${isResume ? pill("Resume here", "accent") : ""}${blockDone(m, b) ? pill("Done", "good") : s.answer || s.revealed ? pill("In progress", "") : pill("Not started", "")}</div></div>
-      <details class="worked"${s.revealed || blockDone(m, b) ? "" : " open"}><summary>Worked example</summary><p>${esc(b.worked)}</p></details>
-      ${dataTable}
-      <div class="exercise"><p class="eyebrow">Your turn: question first</p><p class="q">${esc(b.exercise.q)}</p>
-        <label class="field"><span>Your answer (saved as you type)</span><textarea rows="3" data-mat-answer="${esc(k)}" placeholder="Write your working here before revealing">${esc(s.answer || "")}</textarea></label>
-        ${s.revealed ? `<div class="reveal"><p class="eyebrow">Reasoning</p><p>${esc(b.exercise.reveal)}</p>
-            ${b.code ? `<pre class="code"><code>${esc(b.code)}</code></pre><button type="button" class="btn sm" data-copy="${esc(b.code)}">Copy code</button>` : ""}
-            <p class="eyebrow">How did you do? (your judgement; nothing is marked for you)</p>
-            <div class="seg">${[["right", "I got it right"], ["partly", "Partly"], ["not", "Not yet"]].map(([v, t]) => `<button type="button" class="${s.self === v ? "on" : ""}" data-act="mat-self" data-k="${esc(k)}" data-v="${v}">${t}</button>`).join("")}</div></div>`
-          : `<button type="button" class="btn" data-act="mat-reveal" data-k="${esc(k)}">Reveal the reasoning</button>`}
-      </div>
-      ${fb ? `<div class="feedback"><p class="eyebrow">Feedback recorded</p><ul class="fb">${fb}</ul></div>` : ""}
-      <p class="small"><b>Check yourself:</b> ${esc(b.assess)}</p>
-      <div class="fields">
-        <label class="field"><span>Pages for this block</span><input data-mat-pages="${esc(k)}" value="${esc(blockPages(m, b))}"></label>
-        <label class="field wide"><span>Next time, start here</span><input data-mat-note="${esc(k)}" value="${esc(s.note || "")}" placeholder="e.g. Redo the distances with k = 5"></label>
-      </div>
-      <div class="actions">
-        <label class="chk inline"><input type="checkbox" data-mat-done="${esc(k)}"${blockDone(m, b) ? " checked" : ""}><span>Block done (untick any time)</span></label>
-        ${isResume ? "" : `<button type="button" class="btn sm" data-act="mat-resume" data-k="${esc(k)}">Resume from here next time</button>`}
-      </div>
-    </article>`;
-  }
-
-  function materialHtml(m) {
-    const blocks = blocksOf(m);
-    const done = blocks.filter((b) => blockDone(m, b)).length;
-    const sel = ui.mat === m.id && ui.block ? blocks.find((b) => b.id === ui.block) : null;
-    const r = resumeTarget();
-    return `<section class="panel material">
-      <div class="proj-head"><div class="pp-ring big">${ring(done / blocks.length, 64, 6)}<span>${done}/${blocks.length}</span></div>
-        <div><p class="eyebrow">${esc(m.kind || "Material")} · ${m.pages} pages · needed ${esc(m.needed || "now")}</p><h2>${esc(m.title)}</h2>
-        <p class="small"><b>For the flagship:</b> ${esc(m.flagship || "")}</p><p class="small"><b>One small action:</b> ${esc(m.action || "")}</p></div></div>
-      <div class="days">${m.days.map((d) => `<div class="day"><p class="eyebrow">Day ${d.d} · pp. ${esc(d.pages)}</p><p class="small muted">${esc(d.title || "")}</p>
-        <ol class="blocks">${d.blocks.map((b) => { const bb = Object.assign({ day: d.d }, b); const st = blockDone(m, bb) ? "done" : r && r.m.id === m.id && r.b.id === b.id ? "resume" : ""; return `<li class="${st}"><button type="button" class="linkish" data-act="open-block" data-m="${esc(m.id)}" data-b="${esc(b.id)}">${esc(b.title)}</button><span class="muted small"> · ${b.mins} min${st === "done" ? " · done" : st === "resume" ? " · resume here" : ""}</span></li>`; }).join("")}</ol></div>`).join("")}</div>
-      ${m.prior ? `<details class="optional"><summary>Optional reading: prior research</summary><p class="small"><b>Source:</b> ${m.prior.url ? link(m.prior.url, m.prior.source) : esc(m.prior.source)}</p><p class="small"><b>What it did well:</b> ${esc(m.prior.didWell)}</p><p class="small"><b>A documented limitation:</b> ${esc(m.prior.limitation)}</p></details>` : ""}
-    </section>${sel ? blockView(m, sel) : ""}`;
-  }
-  function materialAddForm() {
-    return `<form class="panel form" id="material-form"><h3>Add a class document</h3>
-      <p class="muted small">Each document gets its own 3-day plan, separate from the weekly roadmap.</p>
-      <div class="fields">
-        <label class="field wide"><span>Title *</span><input name="title" required></label>
-        <label class="field"><span>Pages</span><input name="pages" type="number" min="1" inputmode="numeric"></label>
-        <label class="field"><span>Needed</span><select name="needed"><option value="now">Now</option><option value="later">Later</option></select></label>
-        <label class="field"><span>Day 1 pages</span><input name="d1" placeholder="1–20"></label>
-        <label class="field"><span>Day 2 pages</span><input name="d2" placeholder="21–40"></label>
-        <label class="field"><span>Day 3 pages</span><input name="d3" placeholder="41–60"></label>
-        <label class="field wide"><span>How it applies to the flagship</span><input name="flagship"></label>
-        <label class="field wide"><span>One small action</span><input name="action"></label>
-      </div>
-      <div class="actions"><button type="submit" class="btn primary">Add material</button><button type="button" class="btn" data-act="close-drawer">Cancel</button></div></form>`;
-  }
+  function resumeTarget() { const ri = L && L.resumeInfo(); return ri ? { m: ri.m, b: ri.b, pend: ri.pend } : null; }
 
   // ---------- sessions, priorities and capacity ----------
   const sessions = () => P().sessions || [];
@@ -815,38 +761,16 @@
     return out;
   }
 
-  // The study-session card: where you stopped, the next concrete action, time, and what counts as done.
+  // The study-session card lives in learn.js (resume, pending exercise, time choice, add material).
+  // Below it, a recorder for sessions that weren't in a lesson (roadmap work, reading, research).
   function sessionCard() {
-    const n = weekNow();
-    const r = resumeTarget();
-    const last = lastSession();
-    const mode = S().sessionMode === "short" ? "short" : "full";
-    const budget = mode === "short" ? Number(S().sessionShort) || 30 : Number(S().sessionFull) || 90;
-    const stopped = last ? `${fmt(last.date, { weekday: "short", day: "numeric", month: "short" })}: ${esc(last.did || "session recorded")}${last.next ? `<br><b>Note to self:</b> ${esc(last.next)}` : ""}`
-      : P().priorNote ? esc(P().priorNote) : "Nothing recorded yet.";
-    const wk = n >= 1 && n <= TOTAL ? n : 1;
-    const then = n <= TOTAL ? nextWeekItem(wk) : null;
-    const nextHtml = r ? `<b>${esc(r.m.title)}, ${blockLabel(r.m, r.b)}:</b> ${esc(r.b.title)}`
-      : then ? esc(then[1]) : "Choose your next material in Roadmap › Materials.";
-    const mins = r ? Math.min(r.b.mins, budget) : budget;
-    const fullExtra = mode === "full" && then ? `<p class="small muted">Then, if time remains: ${esc(then[1])}${n === 0 ? " (Week 1 preview)" : ""}</p>` : "";
-    return `<section class="session" aria-label="Study session">
-      <div class="ss-top"><span class="ss-brand">${art("book")}<span><b>Study session</b><small>${n === 0 ? "Preparation · Week 1 starts " + fmt(PLAN.start, { weekday: "short", day: "numeric", month: "short" }) : n > TOTAL ? "After the programme period" : `Week ${n} of 52 · ${esc(phaseOf(n).name)}`}</small></span></span>
-        <div class="seg sm" role="group" aria-label="Session length">${[["short", `Short · ${S().sessionShort} min`], ["full", `Full · ${S().sessionFull} min`]].map(([k, t]) => `<button type="button" class="${mode === k ? "on" : ""}" data-act="session-mode" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join("")}</div></div>
-      <dl class="ss-grid">
-        <div><dt>Where you stopped</dt><dd>${stopped}</dd></div>
-        <div><dt>Next action</dt><dd>${nextHtml}</dd></div>
-        <div><dt>Time</dt><dd>About ${mins} min</dd></div>
-        <div><dt>Done when</dt><dd>${r ? "You have answered the question, revealed the reasoning, recorded how you did, and ticked the block." : then ? "The item is ticked (you can untick it)." : "—"}</dd></div>
-      </dl>${fullExtra}
-      <div class="actions"><button type="button" class="btn primary big" data-act="resume">${icon("play")} Resume learning</button>
-        <button type="button" class="btn" data-act="toggle-session" aria-expanded="${ui.sessionOpen}">Record this session</button></div>
-      ${ui.sessionOpen ? `<form class="fields session-form" id="session-form">
-        <label class="field"><span>Minutes</span><input name="mins" type="number" min="5" max="600" step="5" value="${mins}" inputmode="numeric"></label>
-        <label class="field wide"><span>What I did</span><input name="did" required placeholder="e.g. Worked out the KNN distances for 5.2 s"></label>
-        <label class="field wide"><span>Next time, start here</span><input name="next" placeholder="e.g. Measuring performance, page 13"></label>
-        <div class="actions"><button type="submit" class="btn primary">Save session</button></div></form>` : ""}
-    </section>`;
+    return L.resumeCard() + `<details class="panel recorder"${ui.sessionOpen ? " open" : ""}><summary><b>Record other study time</b> <span class="muted small">roadmap work, reading, research</span></summary>
+      <form class="fields session-form" id="session-form">
+        <label class="field"><span>Minutes</span><input name="mins" type="number" min="5" max="600" step="5" value="30" inputmode="numeric"></label>
+        <label class="field wide"><span>What I did</span><input name="did" required placeholder="e.g. Week 1 drills 1–3"></label>
+        <label class="field wide"><span>Next time, start here</span><input name="next" placeholder="e.g. Drill 4"></label>
+        <div class="field wide"><span>Counts for</span><label class="chk inline"><input type="checkbox" name="pPersonal" checked><span>Personal programme</span></label><label class="chk inline"><input type="checkbox" name="pUnicorn"><span>Unicorn course</span></label></div>
+        <div class="actions"><button type="submit" class="btn primary">Save session</button></div></form></details>`;
   }
 
   function priorityList() {
@@ -854,7 +778,7 @@
     const n = weekNow();
     const wk = n >= 1 && n <= TOTAL ? n : 1;
     const wi = nextWeekItem(wk);
-    const learning = r ? { title: `${r.m.title}: ${r.b.title}`, mins: r.b.mins, done: "Block ticked after you've revealed the reasoning and judged your answer.", act: 'data-act="resume"' }
+    const learning = r ? { title: r.pend ? `Pending exercise: ${r.pend.label}` : `${r.m.title}: ${r.b.title}`, mins: r.b.mins, done: "Your answer is checked, any mistake corrected, and your place saved.", act: 'data-act="resume"' }
       : wi ? { title: wi[1], mins: 30, done: "Ticked in the week checklist.", act: `data-goto-week="${wk}"` } : null;
     const rs = researchNext();
     const urg = urgentItems();
@@ -929,7 +853,7 @@
         ${chk(`${PID}:prep:week1`, "Read the Week 1 overview (5 min)")}
         ${chk(`${PID}:prep:verify`, "Open the MBZUAI programme page and note the deadline you see (10 min)")}
         ${chk(`${PID}:prep:routine`, "Check your study times in Settings › Plan & routine (5 min)")}</div></section>` : "";
-    return `${head}${banner}${back}
+    return `${head}${banner}${L.progStrip()}${back}
       <div class="today-top">${sessionCard()}${priorityList()}</div>
       ${capacityPanel(n)}${prep}
       <details class="panel today-plan"><summary><b>${icon("hours")} Today's timetable · ${DAY_NAMES[dowOf(t)]}</b></summary>${todayPlanList()}
@@ -1004,7 +928,9 @@
         <div class="stack"><p class="small"><b>Objective:</b> ${esc(w.objective)}</p><p class="small muted">About ${w.hours[0]} h essential + ${w.hours[1]} h extension</p>
           <p class="eyebrow">Skills</p><div class="checks">${w.skills.map((s, i) => chk(key(w, "s" + i), esc(s))).join("")}</div></div>
         <div class="stack"><p class="eyebrow">Resources</p><ul class="res">${w.resources.map((r) => `<li>${link(r.u, r.t)}</li>`).join("")}</ul>
-          <div class="mtask"><p class="eyebrow">Network task</p><div class="checks">${chk(key(w, "n"), esc(w.net))}</div></div></div></div>`;
+          <div class="mtask"><p class="eyebrow">Network task</p><div class="checks">${chk(key(w, "n"), esc(w.net))}</div></div>
+          ${(() => { const ev = L.courseEvidenceForWeek(w.id); return ev.length ? `<div class="mtask"><p class="eyebrow">Linked course work (evidence only; nothing here is ticked for you)</p><ul class="small">${ev.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""; })()}
+          <button type="button" class="btn sm ghost" data-act="add-material-open">${icon("add")} Add material for this week</button></div></div>`;
     return `<section class="panel week-body">
       <div class="wb-head">${compact ? `<div><p class="eyebrow">Week ${n} · ${weekRange(n)}</p><h3>${esc(w.title)} <span class="muted small">${pct(weekPct(n))} of essentials</span></h3></div>` : ""}${segtabs(scope, tabs, tab, "wb-tabs")}</div>
       <div class="wb-pane">${pane}</div></section>`;
@@ -1014,12 +940,10 @@
     const now = weekNow();
     const tab = sub("roadmap", "weeks");
     const head = pageHead(`52 weeks · from ${fmt(PLAN.start, { day: "numeric", month: "long", year: "numeric" })} (Lagos)`, "Roadmap", "Each week: learn, practise, solve a problem that reuses earlier weeks, then assess yourself. Class documents have their own 3-day plans under Materials.",
-      segtabs("roadmap", [["weeks", "Weeks"], ["materials", "Materials", allMaterials().length]], tab));
-    if (tab === "materials") {
-      const sel = matOf(ui.mat) || allMaterials()[0];
-      return head + `<div class="toolbar">${allMaterials().map((m) => `<button type="button" class="chip${sel && sel.id === m.id ? " on" : ""}" data-act="pick-mat" data-m="${esc(m.id)}">${esc(m.title)}</button>`).join("")}<button type="button" class="btn sm" data-act="add-material">${icon("add")} Add material</button></div>
-        ${sel ? materialHtml(sel) : `<section class="panel empty-state"><p class="muted">No materials yet.</p></section>`}`;
-    }
+      segtabs("roadmap", [["weeks", "Weeks"], ["materials", "Materials", L.teaching().length]], tab));
+    if (tab === "materials") return head + `<section class="panel"><h3>Learning materials</h3><p class="small muted">Each main document has its own 3-day plan and lessons in the Training tab.</p>
+        <ul class="plist">${L.teaching().map((m) => `<li><span><b>${esc(m.title)}</b> <span class="muted small">${(m.days || []).length} days</span></span><button type="button" class="btn sm" data-act="open-material" data-m="${esc(m.id)}">Open</button></li>`).join("")}</ul>
+        <div class="actions"><button type="button" class="btn sm primary" data-act="add-material-open">${icon("add")} Add material</button></div></section>`;
     const curPhase = now >= 1 && now <= TOTAL ? phaseOf(now).id : 1;
     if (ui.phase == null) ui.phase = curPhase;
     if (!ui.openWeeks.size && now >= 1 && now <= TOTAL) ui.openWeeks.add(now);
@@ -1083,7 +1007,7 @@
         <label class="field sm"><span>Stage</span><select data-stage="${esc(pid)}">${RS.STAGES.map(([k, t]) => `<option value="${k}"${p.stage === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
       ${stageWarning(pid)}
       <div class="stage-track">${RS.STAGES.map(([k, t], i) => `<span class="${RS.STAGES.findIndex((s) => s[0] === p.stage) >= i ? "on" : ""}">${t}</span>`).join("")}</div>
-      ${companion}${compB}
+      ${companion}${compB}${pid === "flagship" ? L.contributionsHtml() : ""}
       <details class="fold" open><summary><b>Design</b></summary><div class="fields">${fields}</div></details>
       <details class="fold"><summary><b>Milestones</b> <span class="muted small">${(p.milestones || []).filter((m) => m.done).length}/${(p.milestones || []).length}</span></summary><ul class="plist ms">${ms}</ul></details>
       <details class="fold"><summary><b>Experiment log</b> <span class="muted small">including failed ones</span></summary>
@@ -1110,6 +1034,7 @@
       <p class="small">${esc(ph.context)}</p>
       <p class="small">${pill(esc(label(KINDS, ph.kind)), ph.kind === "reviewed-data" ? "good" : "")} ${pill(esc(label(REVIEWS, ph.review)), ph.review === "reviewed" ? "good" : ph.review === "disputed" ? "warn" : "")} ${pill(esc(label(PERMS, ph.permission)), ph.permission === "public" ? "good" : "")}</p>
       <p class="small muted">Provenance: ${esc(ph.provenance || "not recorded")}${ph.notes ? " · " + esc(ph.notes) : ""}</p>
+      ${(ph.history || []).length ? `<details class="small"><summary>Correction history (${ph.history.length})</summary><ul>${ph.history.map((h) => `<li>${esc(fmt(h.d))}: ${esc(h.field)} “${esc(h.from)}” → “${esc(h.to)}”${h.note ? " · " + esc(h.note) : ""} <span class="muted">(${esc(h.source || "you")}; awaiting speaker review)</span></li>`).join("")}</ul></details>` : ""}
       ${(ph.variants || []).length ? `<p class="small"><b>Suggested variants</b> (the original stays as entered): ${ph.variants.map((v) => `<span lang="ig">${esc(v.text)}</span> <span class="muted">(${esc(v.by || "unknown")}${v.note ? ": " + esc(v.note) : ""})</span>`).join("; ")}</p>` : ""}
       <div class="actions">${ph.confirmedOn ? `<span class="pill good">Checked by you on ${esc(fmt(ph.confirmedOn))}</span> <button type="button" class="linkish" data-act="unconfirm-phrase" data-id="${esc(ph.id)}">Undo</button>` : `<button type="button" class="btn sm primary" data-act="confirm-phrase" data-id="${esc(ph.id)}">Confirm as entered</button>`}</div>
     </article>`;
@@ -1130,6 +1055,8 @@
         <label class="field"><span>Review status</span>${sel("review", REVIEWS, ph.review || "unreviewed")}</label>
         <label class="field"><span>Reuse permission</span>${sel("permission", PERMS, ph.permission || "private")}</label>
         <label class="field wide"><span>Notes</span><input name="notes" value="${v("notes")}"></label>
+        ${isNew ? "" : `<label class="field wide"><span>Clarify the spelling (your own correction; the earlier spelling stays in the history)</span><input name="corrected" lang="ig" placeholder="Leave blank to keep “${esc(ph.original)}”"></label>
+        <label class="field wide"><span>Why (note on spelling, meaning or usage)</span><input name="clarNote" placeholder="e.g. corrected by me; to confirm with a speaker"></label>`}
         ${isNew ? "" : `<label class="field wide"><span>Add a suggested variant (optional)</span><input name="variant" lang="ig" placeholder="Variant spelling or form"></label>
         <label class="field"><span>Suggested by</span><input name="variantBy"></label><label class="field"><span>Variant note</span><input name="variantNote"></label>`}
       </div>
@@ -1684,8 +1611,7 @@
       const wn = Math.floor(daysBetween(PLAN.start, d.due) / 7) + 1;
       if ((d.type === "Exam" || d.type === "Test") && wn >= 1 && wn <= TOTAL && !PP().exam[weekOf(wn).id]) out.push({ kind: "Exam week not marked", text: `${d.type} “${d.title}” is in Week ${wn}. Mark it as an exam week to halve the study load.`, fix: "exam:" + wn });
     });
-    const r = resumeTarget();
-    if (r && ST().deadlines.some((d) => !d.done && d.due && daysBetween(today(), d.due) >= 0 && daysBetween(today(), d.due) <= 3 && d.type !== "Reading")) out.push({ kind: "Materials vs Miva", text: `A Miva deadline is within 3 days while your 3-day material plan (${r.m.title}) is in progress. Consider a short session.`, fix: "studies:deadlines" });
+    L.studyConflicts().forEach((c) => out.push(c));
     return out;
   }
   function vStudies() {
@@ -1707,7 +1633,7 @@
         <div class="fields"><label class="field"><span>Semester starts</span><input id="semester-start" type="date" data-semester="semesterStart" value="${esc(st.semesterStart || "")}"></label>
           <label class="field"><span>Semester ends</span><input id="semester-end" type="date" data-semester="semesterEnd" value="${esc(st.semesterEnd || "")}"></label></div></section>`;
     if (tab === "conflicts") return head + `<section class="panel"><h3>Conflicts</h3>${examToggle}
-        <ul class="plist">${cf.map((c) => `<li><span><b>${esc(c.kind)}</b><br><span class="small">${esc(c.text)}</span></span>${c.fix.startsWith("exam:") ? `<button type="button" class="btn sm" data-act="mark-exam" data-n="${c.fix.slice(5)}">Mark exam week</button>` : `<button type="button" class="btn sm" data-sub-go="${c.fix}">Fix</button>`}</li>`).join("") || `<li class="muted">No conflicts found between classes, study sessions, application tasks and deadlines.</li>`}</ul></section>`;
+        <ul class="plist">${cf.map((c) => `<li><span><b>${esc(c.kind)}</b><br><span class="small">${esc(c.text)}</span></span>${c.fix.startsWith("exam:") ? `<button type="button" class="btn sm" data-act="mark-exam" data-n="${c.fix.slice(5)}">Mark exam week</button>` : c.fix.startsWith("material:") ? `<button type="button" class="btn sm" data-act="open-material" data-m="${esc(c.fix.slice(9))}">See options</button>` : `<button type="button" class="btn sm" data-sub-go="${c.fix}">Fix</button>`}</li>`).join("") || `<li class="muted">No conflicts found between classes, study sessions, application tasks and deadlines.</li>`}</ul></section>`;
     if (tab === "deadlines") return head + `<section class="panel"><h3>Assignments, tests and exams</h3>
         <form class="fields" id="deadline-form">
           <label class="field wide"><span>What</span><input id="dl-title" name="title" required placeholder="Statistics assignment 2"></label>
@@ -1746,9 +1672,10 @@
     const totalH = Math.round(hw.reduce((a, b) => a + b, 0) * 10) / 10;
     const quizKeys = PLAN.weeks.flatMap((w) => w.quiz.map((_, i) => key(w, "q" + i)));
     const assessKeys = PLAN.weeks.map((w) => key(w, "a"));
-    const blocks = allMaterials().flatMap((m) => blocksOf(m).map((b) => ({ m, b, s: mst(bkey(m, b)) })));
-    const selfRight = blocks.filter((x) => x.s.self === "right").length;
-    const attempted = blocks.filter((x) => x.s.self).length;
+    const atts = Object.values(Store.data.tutor || {}).filter((t) => t && !t.deleted).flatMap((t) => (t.attempts || []).filter((a) => a.status === "marked"));
+    const exRight = atts.filter((a) => a.verdict === "correct").length;
+    const exInd = atts.filter((a) => a.independent).length;
+    const st = L.sessionTotals();
     const ms = projList().flatMap((p) => (p.milestones || []).map((m) => ({ m, ev: m.evidence && R().evidence[m.evidence] && R().evidence[m.evidence].url })));
     const msEv = ms.filter((x) => x.m.done && x.ev).length;
     const appDone = AD.SPRINT.filter((t) => taskDone(t)).length;
@@ -1756,13 +1683,13 @@
     const tab = sub("progress", "overview");
     const head = pageHead("Time passing is not progress: these are kept apart", "Progress", "", segtabs("progress", [["overview", "Overview"], ["breakdown", "Phases & contacts"], ["hours", "Hours", `${totalH}h`], ["previous", "Previous plan"]], tab));
     if (tab === "previous") {
-      const L = Store.legacy;
-      if (!L) return head + `<section class="panel"><p class="muted">No previous plan on record.</p></section>`;
-      const d = L.data || {};
+      const LG = Store.legacy;
+      if (!LG) return head + `<section class="panel"><p class="muted">No previous plan on record.</p></section>`;
+      const d = LG.data || {};
       const pr = d.progress || {};
       const checks = Object.keys(pr.checks || {}).filter((k) => pr.checks[k]).length;
       const hours = Object.values(pr.hours || {}).reduce((a, b) => a + Number(b || 0), 0);
-      return head + `<section class="panel"><h3>${esc(L.app || "Previous plan")} <span class="muted small">archived ${esc(String(L.snapshotAt || "").slice(0, 10))}</span></h3>
+      return head + `<section class="panel"><h3>${esc(LG.app || "Previous plan")} <span class="muted small">archived ${esc(String(LG.snapshotAt || "").slice(0, 10))}</span></h3>
         <p class="small">These belong to the previous plan and do not count in any current total: <b>${checks}</b> items ticked, <b>${hours}</b> hours logged, <b>${Object.keys(d.prospects || {}).length}</b> contacts (now archived in Mentors).</p>
         <details><summary class="small">Week titles of the previous plan</summary><ol class="small muted">${(LEG.weeks || []).map((w) => `<li>${esc(w[1])}</li>`).join("")}</ol></details>
         <div class="actions"><button type="button" class="btn sm" data-act="export-legacy">Export the previous plan's data (.json)</button></div></section>`;
@@ -1791,7 +1718,8 @@
       ["Essential items", pct(overallPct()), "ticked by you", bar(overallPct())],
       ["Quiz answers right", `${doneOf(quizKeys)}<small>/${quizKeys.length}</small>`, "ticked only when right", bar(doneOf(quizKeys) / quizKeys.length)],
       ["Assessments passed", `${doneOf(assessKeys)}<small>/52</small>`, "weekly, self-assessed", bar(doneOf(assessKeys) / 52)],
-      ["Material exercises", `${selfRight}<small>/${attempted} attempted</small>`, `“I got it right” · ${blocks.length} blocks in all`, ""],
+      ["Lesson exercises", `${exRight}<small>/${atts.length} checked attempts right</small>`, `${exInd} solved independently (no hints or solution)`, ""],
+      ["Time by programme", `${Math.round(st.all)}<small> min total</small>`, `Unicorn ${st.unicorn} min · personal ${st.personal} min · ${st.both} min counted in both, once in the total`, ""],
       ["Research milestones", `${msEv}<small>/${ms.length}</small>`, "done with linked evidence", bar(ms.length ? msEv / ms.length : 0, "gold")],
       ["Application tasks", `${appDone}<small>/${AD.SPRINT.length}</small>`, "MBZUAI sprint", bar(appDone / AD.SPRINT.length, "gold")],
       ["Contacts", `${contacts.length}`, `${contacts.filter((p) => ["mentor", "peer", "collaborator"].includes(p.relation)).length} mentors, peers or collaborators`, ""],
@@ -1952,18 +1880,6 @@
   }
   function openDrawer(kind, id, prefill) { ui.drawer = { kind, id, prefill }; ui.confirm = null; renderOverlay(); }
   function closeDrawer() { ui.drawer = null; ui.confirm = null; renderOverlay(); }
-  function gotoBlock(m, b) {
-    ui.mat = m.id; ui.block = b.id; ui.sub.roadmap = "materials";
-    if (ui.tab !== "roadmap") { ui.tab = "roadmap"; ls.set(UI_TAB, "roadmap"); }
-    render();
-    const el = document.getElementById("block-" + b.id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  function matFromKey(k) { const i = k.lastIndexOf(":"); const m = matOf(k.slice(0, i)); return m ? { m, b: blocksOf(m).find((x) => x.id === k.slice(i + 1)) } : {}; }
-  function setMat(k, patch) {
-    P().materials[k] = Object.assign({}, P().materials[k] || {}, patch);
-    saveProgress();
-  }
   function tombstoneMissing(newData) {
     Object.keys(Store.data.prospects || {}).forEach((pid) => { if (!newData.prospects[pid]) newData.prospects[pid] = { id: pid, deleted: true, _updated: Date.now() }; });
   }
@@ -2007,6 +1923,7 @@
       return;
     }
     const id = ds.id;
+    if (ds.act && L.onClick(t)) return;
     switch (ds.act) {
       case "theme": setTheme(effectiveTheme() === "dark" ? "light" : "dark"); renderTabs(); if (ui.tab === "settings") rerender(); break;
       case "theme-mode": setTheme(ds.mode); rerender(); break;
@@ -2014,17 +1931,10 @@
       case "close-drawer": closeDrawer(); break;
       case "cancel-confirm": ui.confirm = null; if (ui.drawer) renderOverlay(true); else rerender(); break;
       // Today
-      case "resume": { const r = resumeTarget(); if (r) { setResume(r.m, r.b); saveProgress(); gotoBlock(r.m, r.b); } else { const n = Math.min(Math.max(weekNow(), 1), TOTAL); ui.sub.today = "week"; rerender(); void n; } break; }
       case "toggle-session": ui.sessionOpen = !ui.sessionOpen; rerender(); if (ui.sessionOpen) { const f = $("#session-form input[name=did]"); if (f) f.focus(); } break;
       case "session-mode": S().sessionMode = ds.mode; Store.save("settings"); rerender(); break;
       case "cap-choice": { const w = weekOf(Math.min(Math.max(weekNow(), 1), TOTAL)); const cur = PP().choices[w.id]; if (cur === ds.v) delete PP().choices[w.id]; else PP().choices[w.id] = ds.v; saveProgress(); if (ds.v === "more" && cur !== "more") { ui.sub.settings = "schedule"; setTab("settings"); } else rerender(); break; }
       // Materials
-      case "open-block": { const m = matOf(ds.m); const b = m && blocksOf(m).find((x) => x.id === ds.b); if (b) gotoBlock(m, b); break; }
-      case "pick-mat": ui.mat = ds.m; ui.block = null; rerender(); break;
-      case "add-material": openDrawer("material", "new"); break;
-      case "mat-reveal": setMat(ds.k, { revealed: true, state: mst(ds.k).state === "done" ? "done" : "in-progress" }); markActivity(); rerender(); break;
-      case "mat-self": { const cur = mst(ds.k).self; setMat(ds.k, { self: cur === ds.v ? "" : ds.v }); rerender(); break; }
-      case "mat-resume": { const { m, b } = matFromKey(ds.k); if (m && b) { setResume(m, b); saveProgress(); ui.toast = "You'll resume here next time"; rerender(); } break; }
       // Projects
       case "compb": R().compBChoice = R().compBChoice === ds.v ? "" : ds.v; Store.save("research"); rerender(); break;
       case "del-exp": { const p = projOf(ds.p); p.experiments.splice(Number(ds.i), 1); Store.save("research"); rerender(); break; }
@@ -2110,7 +2020,7 @@
       case "del-routine": S().routine.splice(Number(ds.i), 1); S().routineCustom = true; Store.save("settings"); rerender(); break;
       case "reset-routine": S().routine = clone(DEFAULT_ROUTINE); S().routineCustom = false; Store.save("settings"); rerender(); break;
       case "ics": offerFile("ehugbo-ai-research-planner.ics", buildIcs(), "text/calendar").then((ok) => { if (!ok) showToast("Calendar downloads aren't available here. Use the Google Calendar links."); }); break;
-      case "export": offerFile(`ehugbo-planner-backup-${today()}.json`, JSON.stringify({ app: "ehugbo-planner", schema: SCHEMA, exportedAt: new Date().toISOString(), data: Store.data, legacy: Store.legacy }, null, 2), "application/json").then(fileOk); break;
+      case "export": L.exportExtras().then((files) => offerFile(`ehugbo-planner-backup-${today()}.json`, JSON.stringify({ app: "ehugbo-planner", schema: SCHEMA, exportedAt: new Date().toISOString(), data: Store.data, legacy: Store.legacy, files, note: "Original files are not included; see files.originalsNotIncluded." }, null, 2), "application/json")).then(fileOk); break;
       case "ask-restore": ui.confirm = "restore"; rerender(); break;
       case "restore": { const rp = readJson(LS_RESTORE); if (rp && rp.data) { Store.keepRestorePoint("before restoring an earlier copy"); replaceData(hydrate(rp.data), rp.legacy); ui.confirm = null; ui.toast = "Restored"; render(); } break; }
       case "ask-reset": ui.confirm = "reset"; rerender(); break;
@@ -2122,16 +2032,10 @@
   document.addEventListener("change", (e) => {
     const t = e.target;
     const ds = t.dataset;
+    if (L.onChange(t)) return;
     if (ds.check) {
       if (t.checked) { PP().checks[ds.check] = today(); markActivity(); } else delete PP().checks[ds.check];
       saveProgress(); rerender(); return;
-    }
-    if (ds.matDone) {
-      const { m, b } = matFromKey(ds.matDone);
-      setMat(ds.matDone, { state: t.checked ? "done" : "in-progress", doneOn: t.checked ? today() : "" });
-      if (t.checked) { markActivity(); const nx = m && blocksOf(m).find((x) => !blockDone(m, x)); if (nx) setResume(m, nx); saveProgress(); }
-      else if (m && b) { setResume(m, b); saveProgress(); }
-      rerender(); return;
     }
     if (ds.hours) { const v = Number(t.value); if (v > 0) PP().hours[ds.hours] = v; else delete PP().hours[ds.hours]; saveProgress(); return; }
     if (ds.exam) { if (t.checked) PP().exam[ds.exam] = true; else delete PP().exam[ds.exam]; saveProgress(); rerender(); return; }
@@ -2161,7 +2065,7 @@
         const problem = validateBackup(obj);
         if (problem) { showToast(problem + " Nothing was changed."); return; }
         Store.keepRestorePoint("before import");
-        if (obj.app === "ehugbo-planner") replaceData(hydrate(obj.data), obj.legacy || null);
+        if (obj.app === "ehugbo-planner") { replaceData(hydrate(obj.data), obj.legacy || null); if (obj.files) L.importExtras(obj.files); }
         else { const m = migrateV1(obj, Date.now()); replaceData(m.data, m.legacy); }
         ui.toast = "Backup imported. A restore point was kept."; render();
       };
@@ -2181,9 +2085,7 @@
   document.addEventListener("input", (e) => {
     const t = e.target;
     const ds = t.dataset;
-    if (ds.matAnswer) { P().materials[ds.matAnswer] = Object.assign({}, P().materials[ds.matAnswer] || {}, { answer: t.value }); if (!mst(ds.matAnswer).state) P().materials[ds.matAnswer].state = "in-progress"; soon("progress"); return; }
-    if (ds.matNote) { P().materials[ds.matNote] = Object.assign({}, P().materials[ds.matNote] || {}, { note: t.value }); soon("progress"); return; }
-    if (ds.matPages) { P().materials[ds.matPages] = Object.assign({}, P().materials[ds.matPages] || {}, { pages: t.value.trim() }); soon("progress"); return; }
+    if (L.onInput(t)) return;
     if (ds.note) { if (t.value.trim()) PP().notes[ds.note] = t.value; else delete PP().notes[ds.note]; soon("progress"); return; }
     if (ds.proj) { const [pid, k] = ds.proj.split(":"); const p = projOf(pid); p.fields = p.fields || {}; p.fields[k] = t.value; soon("research"); return; }
     if (ds.projx) { const [pid, k] = ds.projx.split(":"); projOf(pid)[k] = t.value; soon("research"); return; }
@@ -2215,24 +2117,21 @@
     const f = e.target;
     e.preventDefault();
     const val = (k) => (f.elements[k] ? String(f.elements[k].value || "").trim() : "");
+    if (L.onSubmit(f, e)) return;
     switch (f.id) {
       case "session-form": {
-        const r = resumeTarget();
-        P().sessions.push({ id: newId(), date: today(), mins: Math.max(5, Number(val("mins")) || 30), did: val("did"), next: val("next"), block: r ? bkey(r.m, r.b) : "" });
-        if (r && val("next")) P().materials[bkey(r.m, r.b)] = Object.assign({}, P().materials[bkey(r.m, r.b)] || {}, { note: val("next") });
+        const programmes = [f.elements.pPersonal.checked ? "personal" : null, f.elements.pUnicorn.checked ? "unicorn" : null].filter(Boolean);
+        P().sessions.push({ id: newId(), date: today(), mins: Math.max(5, Number(val("mins")) || 30), did: val("did"), next: val("next"), block: "", links: { programmes: programmes.length ? programmes : ["personal"], roadmap: [] } });
         markActivity(); saveProgress(); ui.sessionOpen = false; ui.toast = "Session saved. Next time starts from your note."; rerender(); return;
-      }
-      case "material-form": {
-        const days = [["d1", 1], ["d2", 2], ["d3", 3]].filter(([k]) => val(k)).map(([k, d]) => ({ d, pages: val(k), title: "", blocks: [{ id: `d${d}b1`, title: `Pages ${val(k)}`, pages: val(k), mins: 45, worked: "Read the pages and work through one example.", exercise: { q: "Write the main idea of these pages in three sentences, then one question you still have.", reveal: "Compare with the document's own summary or exercises. Note anything you got wrong." }, assess: "Explain one idea from these pages without notes." }] }));
-        if (!days.length) { showToast("Add at least one day's page range"); return; }
-        ST().materials = [...(ST().materials || []), { id: "m" + newId(), title: val("title"), kind: "Class document", pages: Number(val("pages")) || 0, needed: val("needed"), flagship: val("flagship"), action: val("action"), days }];
-        Store.save("studies"); ui.mat = ST().materials[ST().materials.length - 1].id; ui.block = null; closeDrawer(); ui.sub.roadmap = "materials"; rerender(); return;
       }
       case "exp-form": { const p = projOf(f.dataset.p); p.experiments = [...(p.experiments || []), { what: val("what"), date: val("date") || today(), outcome: val("outcome"), result: val("result") }]; Store.save("research"); markActivity(); saveProgress(); rerender(); return; }
       case "phrase-form": {
         const pid = f.dataset.id;
         const ph = pid ? R().phrases[pid] : { id: "ph-" + newId(), variants: [], confirmedOn: "", created: today() };
         if (!pid) ph.original = val("original");
+        ph.history = ph.history || [];
+        ["meaning", "label", "context"].forEach((k) => { if (pid && (ph[k] || "") !== val(k)) ph.history.push({ d: today(), field: k, from: ph[k] || "", to: val(k), note: val("clarNote"), source: "you" }); });
+        if (pid && val("corrected") && val("corrected") !== ph.original) { ph.history.push({ d: today(), field: "spelling", from: ph.original, to: val("corrected"), note: val("clarNote"), source: "you" }); ph.original = val("corrected"); }
         ["meaning", "label", "context", "provenance", "review", "permission", "kind", "notes"].forEach((k) => { ph[k] = val(k); });
         if (pid && val("variant") && val("variant") !== ph.original) ph.variants = [...(ph.variants || []), { text: val("variant"), by: val("variantBy"), note: val("variantNote"), d: today() }];
         R().phrases[ph.id] = ph; Store.save("research"); closeDrawer(); ui.toast = pid ? "Saved" : "Phrase added"; rerender(); return;
@@ -2297,6 +2196,21 @@
 
   // Read-only hooks for automated tests.
   window.__planner = { today, weekNow, store: () => Store, migrateV1, hydrate, wallToIso, fmtAt };
+
+  function nextClass() {
+    const t = today();
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(t, i);
+      if (!inSemester(d)) continue;
+      const cs = ST().classes.filter((c) => Number(c.day) === dowOf(d)).sort((a, b) => a.start.localeCompare(b.start));
+      if (cs.length) return `${i === 0 ? "today" : "next: " + DAY_NAMES[dowOf(d)].slice(0, 3)} ${cs[0].start} ${courseName(cs[0].course)}`;
+    }
+    return "";
+  }
+  L = window.LearnModule({ $, esc, newId, clone, today, addDays, daysBetween, dowOf, fmt, DAY_NAMES, pill, link, icon, art, segtabs, pageHead, sub, ui, Store, S, P, PP, ST, R, PLAN,
+    weekNow, weekOf, weekStart, markActivity, rerender, render, setTab, showToast, offerFile, copyText, fileOk, getSampler, words, RS, AD, schoolDeadline, primaryProg, taskDue, taskDone,
+    toMin, hrs, TZ, zoned, saveProgress, openDrawer, nextClass });
+  window.__planner.learn = L;
 
   Store.init(render);
 })();

@@ -47,6 +47,77 @@ Each document is a separate 3-day plan made of blocks. Every block shows:
 
 Nothing is marked as passed for you.
 
+## Training: your Unicorn course, inside the app
+
+Three kinds of progress are kept apart:
+
+- **Unicorn course progress** is where the instructor is. It starts at "Week 4 of 12". Weeks 1–3 stay "Not recorded" until you set them, and Weeks 5–12 say "Syllabus not supplied". The course week advances by itself only after you enter the instructor's Week 1 date (Training › Course weeks).
+- **Your personal programme** runs on its own 52-week clock from Mon 7 Dec 2026.
+- **Mastery** is what you can do on your own:
+  - introduced
+  - practised with help
+  - demonstrated independently (a fresh problem solved without hints or a shown solution)
+  - due for review after 14 days
+
+  Every judgement links to the attempt behind it.
+
+### Attaching your next Unicorn PDF
+
+1. **Add training material** (on Today, in Training › Course weeks next to the week, or in a roadmap week).
+2. Choose the PDF and type a title.
+3. Choose the **Unicorn course week**. "Week unknown" is fine, and you can change it later.
+4. Optionally add the instructor's deadline and the **first study day**. Leave the study day blank to schedule later; that's how you upload on a Friday for a Monday start.
+5. Press **Add material**. The app reads it and opens **What was read**:
+   - Check the page count.
+   - Fix any flagged page by pasting its text, or with "Read this page with Claude" inside the Claude app.
+6. Open **Plan**. You'll see:
+   - 3 days with page ranges and the reason for each split
+   - time for reading, worked examples, practice and assessment
+   - an outcome for each day
+   - the dates
+
+   If a day needs more time than your routine has, the shortfall is shown. Choose **Extend the session**, **Continue the remainder later** or **Move a flexible personal task**; each one is shown as a proposal before anything changes. Fixed Miva and application dates are never moved.
+7. Open a block to start the lesson.
+
+### Inside a lesson
+
+Each block follows the same steps:
+- the outcome and the time it takes
+- a starting question with your prediction
+- the idea in plain words, with labels for what comes from the material and what the tutor added
+- a worked example to expand
+- the Python: copy it to Colab, predict the output, change one thing, and paste back what printed
+- the link to your Ẹhugbo project
+- previous research, using verified references only
+- practice: a guided exercise, then a fresh problem
+- recall, and saving your place
+
+For each exercise:
+- Write your answer and press **Check my answer**.
+- Feedback names what is right and the exact mistake, and gives a focused retry.
+- **I'm stuck** gives hints one at a time.
+- **Show full solution** marks the exercise as reviewed, not independent.
+
+The **Ask the tutor** box answers side questions ("Explain this line", "Give me a hint", or a typed question) without changing the exercise.
+
+**Save session** records one session with:
+- the minutes you actually spent
+- whether it counts for the Unicorn course, the personal programme, or both (counted once in totals)
+- an optional flagship contribution
+
+**Resume** brings you back to the exact unanswered exercise.
+
+### What needs the Claude app
+
+- **Works anywhere:** reading PDFs, text and notebooks; planning; authored lessons; the built-in answer checker; notes; and the reader lessons built from your pages.
+- **Needs the Claude app, after you allow it for a material:**
+  - generating full lessons from your pages
+  - marking free-form answers
+  - live tutor questions
+  - reading scanned pages
+
+  The app shows exactly what it will send before anything leaves the page.
+
 ## Research (Projects)
 
 - **Stages:** idea → scoped → pilot → evaluated → documented → released. A project stays **Proposed** everywhere, including the CV, until a result with a link is recorded under **Evidence**.

@@ -104,7 +104,7 @@
   // Exact seed phrases. Provenance: entered by the planner owner. Status: teaching examples awaiting speaker review.
   const PHRASES = [
     { id: "ph-onwa", original: "Onwa bu egole", meaning: "How much is this one?", label: "asking_price", context: "Asking the price of a particular item, e.g. at a market.", provenance: "Entered by you (Dec 2026)", review: "unreviewed", permission: "private", kind: "teaching", notes: "" },
-    { id: "ph-egole", original: "Egole bu ihe obu", meaning: "How much is it?", label: "asking_price", context: "General price question.", provenance: "Entered by you; spelling corrected by you (Dec 2026)", review: "unreviewed", permission: "private", kind: "teaching", notes: "Your corrected spelling. Keep it as the original; record any suggested variant separately." },
+    { id: "ph-egole", original: "Egole bu ihe obu", meaning: "How much is it?", label: "asking_price", context: "General price question.", provenance: "Entered by you; spelling corrected by you (Dec 2026)", review: "unreviewed", permission: "private", kind: "teaching", notes: "Your corrected spelling. Keep it as the original; record any suggested variant separately.", history: [{ d: "2026-12-06", field: "spelling", from: "(earlier spelling not recorded)", to: "Egole bu ihe obu", note: "Your corrected spelling", source: "you" }] },
     { id: "ph-jokwa", original: "Jokwa", meaning: "Well done.", label: "praise", context: "Can be a greeting or praise depending on context; record which one each time it is used.", provenance: "Entered by you (Dec 2026)", review: "unreviewed", permission: "private", kind: "teaching", notes: "Greeting vs praise depends on context." },
   ];
 

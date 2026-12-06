@@ -148,7 +148,7 @@ const cloud = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__m
     await ctx.close();
   }
 
-  // ---- 3. Monday: resume KNN, reveal on demand, note, reopen; nothing auto-passed ----
+  // ---- 3. Monday: resume KNN, question first, answer, note, reopen; nothing auto-passed ----
   {
     const { ctx, page } = await newPage(browser, { at: "2026-12-07T09:00:00+01:00" });
     const tx = await text(page);
@@ -156,27 +156,23 @@ const cloud = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__m
     ok((await page.$$eval(".prio-item", (x) => x.length)) <= 3, "at most three priorities");
     await click(page, '[data-act="resume"]');
     await page.waitForTimeout(300);
-    let bt = await page.evaluate(() => document.querySelector("#block-d1b2").innerText);
-    ok(/5\.2 seconds/.test(bt) && !/C \(1\.2\)/.test(bt), "KNN question shown first, reasoning hidden");
-    await page.fill('[data-mat-answer="skl-supervised:d1b2"]', "C, D, E nearest -> asking_price");
-    await click(page, '[data-act="mat-reveal"]');
-    await page.waitForTimeout(200);
-    bt = await page.evaluate(() => document.querySelector("#block-d1b2").innerText);
-    ok(/C \(1\.2\), D \(1\.8\) and E \(2\.8\)/.test(bt) && /B is fourth/.test(bt), "reasoning revealed on demand");
-    ok(!(await page.isChecked('[data-mat-done="skl-supervised:d1b2"]')), "block not marked done automatically");
-    await page.fill('[data-mat-note="skl-supervised:d1b2"]', "Try k = 5 next");
+    let bt = await page.evaluate(() => document.querySelector("#ex-guided").textContent);
+    ok(/5\.2-second/.test(bt) && !/C \(1\.2\)/.test(bt), "KNN question shown first, solution hidden");
+    await page.fill('[data-tdraft="skl-supervised|d1b2|guided"]', "C, D, E nearest -> asking_price");
+    await page.fill('#finish-form [name=next]', "Try k = 5 next");
     await page.waitForTimeout(700);
+    ok(!(await page.isChecked("#finish-form [name=done]")), "block not marked done automatically while the exercise is pending");
     await page.reload(); await page.waitForTimeout(500);
     await click(page, '[data-tab="today"]'); await page.waitForTimeout(150);
     await click(page, '[data-act="resume"]'); await page.waitForTimeout(300);
-    ok((await page.inputValue('[data-mat-answer="skl-supervised:d1b2"]')).includes("asking_price") && (await page.inputValue('[data-mat-note="skl-supervised:d1b2"]')) === "Try k = 5 next", "answer and note persist after reopening");
+    ok((await page.inputValue('[data-tdraft="skl-supervised|d1b2|guided"]')).includes("asking_price"), "draft answer persists after reopening");
     const d = await stored(page);
     ok(d.progress.resume.block === "d1b2" && d.progress.materials["skl-supervised:d1b1"].feedback.length === 3, "resume stays at Block 2; Block 1 feedback recorded");
     ok(Object.keys(d.progress.plans["ehugbo-ai-2026"].checks).length === 0 && d.progress.sessions.length === 0, "no fictitious ticks, hours or sessions");
-    // record a session with a 'next time' note
+    // record a non-lesson session with a 'next time' note
     await page.evaluate(() => document.querySelector('[data-tab="today"]').click());
-    await click(page, '[data-act="toggle-session"]'); await page.waitForTimeout(100);
-    await page.fill('#session-form input[name=did]', "KNN distances");
+    await page.evaluate(() => document.querySelector(".recorder").open = true);
+    await page.fill('#session-form input[name=did]', "Week 1 drills");
     await page.fill('#session-form input[name=next]', "Measuring performance");
     await page.evaluate(() => document.querySelector("#session-form button[type=submit]").click());
     await page.waitForTimeout(200);
@@ -188,7 +184,6 @@ const cloud = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__m
     ok(!!(await stored(page)).progress.plans["ehugbo-ai-2026"].checks[k], "week item ticks");
     await page.uncheck(`[data-check="${k}"]`); await page.waitForTimeout(100);
     ok(!(await stored(page)).progress.plans["ehugbo-ai-2026"].checks[k], "week item unticks");
-    // capacity shortfall in week 1 (application sprint + study)
     await page.evaluate(() => document.querySelector('[data-sub="today:now"]').click()); await page.waitForTimeout(100);
     ok(/Shortfall:/.test(await text(page)), "week 1 shows a time shortfall instead of an impossible timetable");
     await click(page, '[data-act="cap-choice"][data-v="sprint"]'); await page.waitForTimeout(100);
@@ -368,7 +363,7 @@ const cloud = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__m
 
   // ---- 9. 10 tabs x desktop/phone x light/dark: no errors, no sideways scroll; keyboard; capability messages ----
   {
-    const TABS = ["today", "roadmap", "projects", "admissions", "mentors", "finder", "messages", "studies", "progress", "settings"];
+    const TABS = ["today", "training", "roadmap", "projects", "admissions", "mentors", "finder", "messages", "studies", "progress", "settings"];
     for (const [vpName, vp, mobile] of [["desktop", { width: 1280, height: 900 }, false], ["phone", { width: 375, height: 812 }, true]]) {
       for (const scheme of ["light", "dark"]) {
         const { ctx, page } = await newPage(browser, { at: "2026-12-07T09:00:00+01:00", viewport: vp, mobile, scheme });
@@ -403,7 +398,7 @@ const cloud = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__m
     ok(reached, "keyboard Tab reaches 'Resume learning'");
     ok(outline && outline !== "none", "visible focus outline on keyboard focus", outline);
     await page.keyboard.press("Enter"); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => !!document.querySelector("#block-d1b2")), "Enter opens the KNN block");
+    ok(await page.evaluate(() => !!document.querySelector("#ex-guided")), "Enter opens the KNN lesson");
     // capability-unavailable: polishing outside Claude
     await page.evaluate(() => document.querySelector('[data-tab="admissions"]').click());
     await page.evaluate(() => document.querySelector('[data-sub="admissions:statement"]').click()); await page.waitForTimeout(100);

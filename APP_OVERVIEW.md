@@ -23,10 +23,11 @@ The planner belongs to **Emmanuel Hyacinth Ibe**:
 - **One calculation everywhere:** the same `today()`, `weekNow()` and `weekStart()` serve Today, the Roadmap, Progress, the sidebar, review prompts, calendar links and the .ics file.
 - **School deadlines** are absolute instants (ISO strings with an offset), always shown in the institution's zone and in Lagos time. The routine and rescheduling never change them.
 
-## 3. Screens (10 tabs; the phone bar shows Today, Roadmap, Projects and Admissions, plus More)
+## 3. Screens (11 tabs; the phone bar shows Today, Training, Roadmap and Admissions, plus More)
 
 | Tab | What it does |
 |---|---|
+| Training | Today's lesson (resume card with the pending exercise and a time choice), course weeks, the materials workspace (search across titles, page text and your work), mastery with evidence, and overlap with the roadmap. A material shows its plan, what was read, and versions and notes; a lesson shows the 10-step player and the tutor. |
 | Today | Study-session card: where you stopped, next action, time, what counts as done; **Resume learning**; Short/Full session; record a session with a "next time" note. At most 3 priorities: learning, research and one time-sensitive item. Weekly time check with a shortfall and your choice of what moves. Return session after 3 or more days away. Before-launch checklist. Sub-tabs: This week, Review (spaced, 1/2/4/8 weeks back), Backlog. |
 | Roadmap | 6 phases, 52 weeks. Each week has Learn, Practice, Problem, Assess and Log. **Materials:** class documents as 3-day plans; blocks show the question first, reveal the reasoning on demand, take a self-judgement and a note, and track the resume position. You can add documents. |
 | Projects | Flagship, Companion A (reproduce and extend a public multilingual-evaluation paper) and Companion B (LLM evaluators on short numeric explanations, chosen after comparing three options). Each project has stage, design fields, milestones with evidence, an experiment log (failures included) and links. The **Phrases** tab has diacritic-safe fields, permissions, variants and permission-aware export; the **Evidence** tab is shared with the CV. |
@@ -37,6 +38,47 @@ The planner belongs to **Emmanuel Hyacinth Ibe**:
 | Studies | Miva courses, timetable, semester dates, deadlines and calendar links. Exam-week mode halves the load. **Conflicts**: class vs study session, Miva vs application dates, deadline day, unmarked exam weeks, materials vs Miva. |
 | Progress | Indicators kept separate: calendar week, study hours, essential items, quiz answers right, assessments passed, material exercises, research milestones with evidence, application tasks and contacts. Also a 52-week grid, activity heatmap, hours chart, phase bars, outreach funnel and the previous plan (archived). |
 | Settings | Name, theme (System, Light, Dark), plan and Lagos zone, session lengths, research focus, routine, outreach preferences, Google Calendar links, .ics, backup export and import, restore point, erase (confirmed on the page). |
+
+## 3b. Training and the in-app tutor (learn.js)
+
+- **Three separate clocks:**
+  - the Unicorn course week (manual Week 4 until the instructor's dates are entered)
+  - the personal 52-week week
+  - mastery evidence per concept
+
+  Today shows them side by side: "Personal programme: Week 1 of 52", "Unicorn training: currently Week 4 of 12", and the next Miva class.
+- **Materials:**
+  - Formats: PDF (pdf.js, bundled), text/Markdown, pasted notes, .ipynb, CSV (supporting), and images (stored; read only by Claude with consent). Word and PowerPoint are stored but not read; the app asks for a PDF export.
+  - Each material has: a course week (or unknown), an instructor deadline, study days, supporting files and corrections, versions and notes.
+  - Duplicate files are recognised by SHA-256.
+  - A revised copy becomes a new version. Changed pages are found by comparing page text. Lessons on changed pages are flagged, while notes and attempts are kept.
+- **Page-quality checks:** image-only/scanned pages, unreadable pages, lost symbols, tables and code that lost its indentation. Recovery options: paste the text, upload a clearer image, or read the page with Claude.
+- **Page numbering:** tutor citations use PDF page numbers. A consistent offset from the printed numbers is detected and stated.
+- **3-day plan:**
+  - Days split at the heading closest to a third of the essential work.
+  - Blocks are capped at about 40 minutes of reading.
+  - Estimates: about 100 words a minute, at least 2 minutes a page, +6 minutes for each page with code or an example, 15 minutes of practice per block, 10 minutes of assessment per day.
+  - Reference sections are marked optional.
+  - Dates follow your routine.
+  - Each day is checked against free time across all materials, and against fixed Miva and application dates. Every change is proposed first and applied only on confirmation.
+- **Lessons:** authored (the seeded Day 1), generated by Claude from only that block's pages (cached per version), or a reader lesson built from the extracted pages. Research references are limited to the verified register; anything else is dropped.
+- **Checking answers:** built-in rubrics (KNN neighbours and vote, numbers, key parts, and target vs translation) work offline. With the live tutor allowed, Claude marks the answer, with the built-in result as a hint; if Claude fails, the built-in checker marks it, or the attempt is kept as "saved, not marked" and a retry reuses it.
+- **Concept map:** links course lessons to roadmap weeks as *same outcome* (a shared session), *introduction* (the roadmap week goes deeper) or *prerequisite* (a preparation activity). Keyword-only matches stay "suggested" until you approve them. Roadmap weeks show linked course evidence but are never ticked automatically.
+- **Sessions:** one record per study session, linked to the material block, the programmes, the shared roadmap weeks and an optional flagship contribution. Totals count each session once. Saving twice in the same visit updates the same record.
+- **Flagship contributions:** phrase table, label definitions, data-quality check, baseline, held-out set and error analysis. Each traces lesson → attempt → feedback → later version, and stays "Proposed" until there is an attempt or evidence.
+- **Phrases** keep a correction history (spelling, meaning, usage), marked as your own notes awaiting speaker review.
+
+### Where learning data lives
+
+| Item | This device | Claude artifact (private to you) | In backups |
+|---|---|---|---|
+| Original file | IndexedDB | Artifact file store (`assets`) when you tick the option; it opens on your other devices | No (listed by name) |
+| Extracted text | IndexedDB | `learn/pages/<file>-<chunk>` (chunks under 180 KB) | Yes |
+| Generated lessons | IndexedDB | `learn/lessons/<id>` | Yes |
+| Material records, tutor history, attempts | localStorage | `learn/mats/<id>`, `learn/tutor/<material>__<block>` | Yes |
+| Course weeks | localStorage | `course` | Yes |
+
+Pending writes are sent when the page is hidden or closed.
 
 ## 4. Data model (schema 2)
 

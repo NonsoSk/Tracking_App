@@ -1,0 +1,118 @@
+/* Ẹhugbo AI Research Planner: authored lessons for the seeded scikit-learn material,
+ * the concept map that links course lessons to the 52-week roadmap, and seed project contributions.
+ * Authored lessons are the tutor's explanations, not the instructor's text: they are labelled so,
+ * and page references are estimates until the source PDF is attached.
+ * All KNN data here is invented teaching data. */
+(function () {
+  // Concepts, each mapped to roadmap weeks with an explicit relation:
+  //   shared  - same outcome and level: one shared session
+  //   intro   - same topic, the 52-week outcome is deeper: use the course lesson as the introduction
+  //   prereq  - a prerequisite the course assumes: insert a short preparation activity
+  const CONCEPTS = {
+    "python-lists": { t: "Python lists and indexing", kw: ["list", "index", "python"], roadmap: [{ w: "w02", rel: "prereq", why: "The KNN code stores rows as Python lists. Week 2 teaches lists properly; a 10-minute primer comes first.", prep: "10-minute primer: make durations = [1, 2, 4, 7, 8] in Colab, print durations[0] and durations[-1], and append 5.2." }] },
+    "features-labels": { t: "Features, labels and the prediction target", kw: ["feature", "label", "target", "supervised"], roadmap: [{ w: "w07", rel: "shared", why: "Week 7's first skill is the same outcome: name X (features) and y (labels) for a small dataset." }, { w: "w26", rel: "intro", why: "Week 26 applies it to Ẹhugbo intent labels on speaker-reviewed data, which is deeper than this lesson." }] },
+    "distance": { t: "Distance between examples", kw: ["distance", "nearest", "similar"], roadmap: [{ w: "w03", rel: "shared", why: "Week 3 computes 1-NN distances by hand, the same level as this lesson." }, { w: "w15", rel: "intro", why: "Week 15 extends distance to vectors and cosine similarity for text." }] },
+    "knn": { t: "K-nearest neighbours", kw: ["knn", "neighbour", "neighbor", "k-nearest"], roadmap: [{ w: "w03", rel: "shared", why: "Week 3 does 1-NN by hand; this lesson adds voting with k." }, { w: "w07", rel: "intro", why: "Week 7 trains KNN with scikit-learn on a real split and compares it with a baseline, which is deeper." }, { w: "w08", rel: "intro", why: "Week 8 compares a rule baseline with KNN on held-out phrases." }] },
+    "train-test": { t: "Train/test split", kw: ["train", "test", "split", "held-out", "holdout"], roadmap: [{ w: "w07", rel: "shared", why: "Week 7 uses train_test_split at the same level." }, { w: "w19", rel: "intro", why: "Week 19 adds leakage and fair splits by speaker, which is deeper." }] },
+    "accuracy": { t: "Accuracy with denominators", kw: ["accuracy", "correct", "score"], roadmap: [{ w: "w07", rel: "shared", why: "Week 7 reports accuracy as x/n." }, { w: "w21", rel: "intro", why: "Week 21 adds precision, recall and per-class metrics with denominators." }] },
+    "regression": { t: "Regression and mean absolute error", kw: ["regression", "mae", "mean absolute"], roadmap: [{ w: "w17", rel: "intro", why: "Week 17 covers regression metrics in depth." }] },
+    "cross-validation": { t: "Cross-validation", kw: ["cross-validation", "cross validation", "fold", "k-fold"], roadmap: [{ w: "w20", rel: "intro", why: "Week 20 uses cross-validation for tuning with small data." }] },
+    "regularisation": { t: "Regularisation", kw: ["regularis", "regulariz", "ridge", "lasso", "alpha"], roadmap: [{ w: "w22", rel: "intro", why: "Week 22 covers regularisation and model complexity." }] },
+    "class-metrics": { t: "Classification metrics (precision, recall, ROC)", kw: ["precision", "recall", "roc", "confusion", "logistic"], roadmap: [{ w: "w18", rel: "intro", why: "Week 18 covers logistic regression." }, { w: "w21", rel: "intro", why: "Week 21 covers metrics with denominators." }] },
+    "tuning": { t: "Hyperparameter tuning", kw: ["tuning", "gridsearch", "hyperparameter"], roadmap: [{ w: "w20", rel: "intro", why: "Week 20 covers tuning without touching the test set." }] },
+    "preprocessing": { t: "Preprocessing, missing data and pipelines", kw: ["preprocess", "missing", "impute", "scaling", "scaler", "pipeline", "dummy", "one-hot"], roadmap: [{ w: "w23", rel: "intro", why: "Week 23 covers preprocessing and pipelines." }, { w: "w11", rel: "shared", why: "Week 11 cleans text while preserving originals (missing values, encodings)." }] },
+    "model-comparison": { t: "Comparing models fairly", kw: ["compare", "comparison", "baseline"], roadmap: [{ w: "w19", rel: "intro", why: "Week 19 covers baselines and fair splits." }, { w: "w40", rel: "intro", why: "Week 40 covers controlled comparisons and significance." }] },
+  };
+
+  const KNN_DATA = [["A", 1, "greeting"], ["B", 2, "greeting"], ["C", 4, "asking_price"], ["D", 7, "asking_price"], ["E", 8, "asking_price"]];
+
+  const L = {};
+  L.d1b1 = {
+    outcome: "In about 40 minutes you should be able to name the features and the label in a table, and say what an intent classifier predicts for an Ẹhugbo phrase.",
+    hook: { q: "You keep a register of messages from a community WhatsApp group: the message, what it means, and whether it is a greeting, a price question or praise. If a new message arrives, which column would you want a computer to fill in automatically for you?", a: "Usually the category (greeting, price question, praise), because that decides how you reply. That column is the label. The message itself is the input." },
+    explain: [
+      { t: "Supervised learning learns from examples where the answer is already known. Each row is one example.", src: "material" },
+      { t: "Features are the columns the model receives (for us, the wording). The label, or target, is the column it learns to predict (for us, the intent).", src: "material" },
+      { t: "The English meaning is a note for you, the researcher. An intent classifier does not produce English; a translation system would. Keeping these apart decides what data you collect.", src: "tutor" },
+      { t: "Python counts positions from 0, so in durations = [1, 2, 4, 7, 8], durations[0] is 1. This is like Excel's first row being row 1, shifted down by one.", src: "tutor" },
+    ],
+    terms: [["feature", "An input column the model receives."], ["label (target)", "The column the model learns to predict."], ["classification", "Predicting a category, e.g. asking_price."], ["regression", "Predicting a number, e.g. a price in naira."]],
+    worked: { inputs: "Row: “Onwa bu egole” | meaning “How much is this one?” | intent asking_price.", steps: ["Input (feature): the wording “Onwa bu egole”.", "Research note, not a model column: the English meaning.", "Target (label): asking_price."], result: "An intent classifier reads “Onwa bu egole” and outputs asking_price.", meaning: "The assistant then picks a reviewed Ẹhugbo reply for asking_price. No English is produced." },
+    python: { code: "row = [\"Onwa bu egole\", \"How much is this one?\", \"asking_price\"]\nprint(row[0])   # the wording\nprint(row[2])   # the label", expected: "Onwa bu egole\nasking_price", lines: [["row = [ ... ]", "A list holding three values, like one row of a spreadsheet."], ["print(row[0])", "Prints the first item. Python counts from 0."], ["# the wording", "A comment: Python ignores everything after #."], ["print(row[2])", "Prints the third item, the label."]], predict: { q: "What does print(row[1]) show?", a: "How much is this one?" }, change: { q: "Change row[2] to row[-1]. What prints, and why?", a: "asking_price again: -1 means the last item." } },
+    ehugbo: { where: "Every phrase table you build for the flagship has the wording as input and the intent as the label.", when: "Now.", task: "Open Projects › Phrases and check that each of your 3 phrases has an intent label in the label column.", evidence: "A phrase table where you can point to the input column and the target column.", indirect: false },
+    research: [{ id: "paper-afrisenti", title: "AfriSenti (Muhammad et al., EMNLP 2023)", tried: "Built labelled tweet datasets for many African languages, with a category label per text.", worked: "Summary awaiting verification against the paper.", limitation: "Summary awaiting verification against the paper.", implication: "Their unit is the same as yours: one text in, one category label out. Check how they handled dialect variation before collecting your own data.", status: "reference verified; summary awaiting verification" }],
+    guided: { q: "Your row: “Egole bu ihe obu” | meaning “How much is it?” | intent asking_price. For an intent classifier, what does the model receive, and what does it predict?", hints: ["The model receives one column and predicts another column.", "The English meaning is for you, not for the model.", "The prediction is a category name from your label column."], solution: "It receives the wording “Egole bu ihe obu” and predicts the intent label asking_price. The English meaning is a research note; producing English would be translation, a different task.", rubric: { type: "target", target: ["asking_price", "asking price", "intent", "label", "category"], input: ["wording", "egole", "phrase", "text", "words", "ẹhugbo", "ehugbo"], row: "“Egole bu ihe obu” → asking_price", fresh: "Fresh example: “Jokwa” (meaning “Well done”). In an intent table, which column is the target?" } },
+    fresh: { q: "Fresh example: “Jokwa”, meaning “Well done”, used as praise (or as a greeting, depending on context). Which column is the target for an intent classifier, and which column would a translation system produce instead?", hints: ["Two different systems, two different outputs.", "One outputs a category, the other outputs English text."], solution: "The intent label (praise, or greeting depending on context) is the target for the intent classifier. A translation system would produce the English text “Well done”.", rubric: { type: "keywords", all: [["praise", "intent", "label", "category", "greeting"], ["english", "meaning", "well done", "translation"]], wrong: [{ re: "classifier[^.]*(predict|output)s?[^.]*(english|well done)", msg: "The intent classifier outputs a category (praise), not the English words." }] } },
+    recall: [{ q: "In one sentence: what is a label?", a: "The column the model learns to predict, such as the intent." }, { q: "Does your intent classifier output English?", a: "No. It outputs a category; English output would be translation." }],
+    concepts: ["features-labels", "python-lists"],
+    pending: "Name the input and the predicted target for “Egole bu ihe obu”.",
+  };
+  L.d1b2 = {
+    outcome: "In about 35 minutes you should be able to calculate a KNN prediction by hand, reproduce it in Python, and explain why changing k can change the result.",
+    hook: { q: "A trader in Afikpo gets a voice note of about 5 seconds. Past short notes were greetings; past longer ones were price questions. Before reading on: greeting or price question? Why?", a: "Most people guess “price question”, because the most similar past notes by length were price questions. KNN makes that guess systematic: the most similar past examples vote." },
+    explain: [
+      { t: "K-nearest neighbours (KNN) keeps every labelled example. To label a new one, it finds the k closest examples and takes a majority vote of their labels.", src: "material" },
+      { t: "“Closest” needs a distance. With one number per example, the distance is the absolute difference: |5.2 − 4| = 1.2. In Excel: =ABS(B2-5.2).", src: "tutor" },
+      { t: "k is how many neighbours vote. With 5 examples and k = 5 everyone votes, so the most common label always wins. A small k listens only to the very nearest.", src: "tutor" },
+    ],
+    terms: [["feature", "A measured input: here, recording length in seconds."], ["label", "The category to predict: greeting or asking_price."], ["neighbour", "A stored example close to the new one."], ["k", "How many nearest neighbours vote."]],
+    data: KNN_DATA,
+    dataNote: "Invented teaching data: five recordings with their length in seconds and a label. Real Ẹhugbo recordings need consent and speaker review.",
+    worked: { inputs: "A different new recording: 3.1 s, with the same five stored recordings and k = 3.", steps: ["Distances: A |3.1−1| = 2.1, B |3.1−2| = 1.1, C |3.1−4| = 0.9, D |3.1−7| = 3.9, E |3.1−8| = 4.9.", "Sorted: C 0.9, B 1.1, A 2.1, D 3.9, E 4.9.", "The 3 nearest are C, B and A. Votes: greeting 2 (B, A), asking_price 1 (C)."], result: "Prediction for 3.1 s: greeting, by 2 votes to 1.", meaning: "Two of the three most similar recordings were greetings. Your exercise uses 5.2 s, so you still work that one out yourself." },
+    python: { code: "from sklearn.neighbors import KNeighborsClassifier\nX = [[1], [2], [4], [7], [8]]\ny = [\"greeting\", \"greeting\", \"asking_price\", \"asking_price\", \"asking_price\"]\nknn = KNeighborsClassifier(n_neighbors=3).fit(X, y)\nprint(knn.predict([[3.1]]))", expected: "['greeting']", lines: [["from sklearn.neighbors import KNeighborsClassifier", "Loads the KNN model from scikit-learn. “from … import …” brings one tool into your notebook."], ["X = [[1], [2], [4], [7], [8]]", "The features: one inner list per recording. scikit-learn expects rows of features, so even one number sits in its own list."], ["y = [ ... ]", "The labels, in the same order as the rows of X."], ["KNeighborsClassifier(n_neighbors=3)", "Creates the model with k = 3."], [".fit(X, y)", "Stores the examples. For KNN, “training” is remembering them."], ["knn.predict([[3.1]])", "Labels one new row. The double brackets make a list of rows."]], predict: { q: "Before running it, what will print?", a: "['greeting'], as in the worked example. It is a list because predict can label many rows at once." }, change: { q: "Change 3.1 to your exercise value, 5.2. Does the printed label match your hand calculation?", a: "Run it and compare. If it differs, recheck your distances." } },
+    ehugbo: { where: "Each typed Ẹhugbo phrase is an example and its intent is the label. KNN on phrase features is one possible baseline.", when: "The idea now; text features later (Weeks 25–26).", task: "Write your 3 phrases as rows with intent labels, and decide which two are nearest by shared words.", evidence: "Your 3-row table and one sentence on why recording length is a weak feature for intent.", indirect: true },
+    research: [],
+    guided: { q: "Using the five recordings above, list the three nearest neighbours of a new 5.2-second recording (with their distances) and predict its intent with k = 3.", hints: ["Distance is |5.2 − length|. Start with A: |5.2 − 1| = 4.2.", "Work out all five distances, then sort them from smallest to largest.", "The three smallest distances are all between 1 and 3. Count the labels among those three."], solution: "Distances from 5.2 s: A 4.2, B 3.2, C 1.2, D 1.8, E 2.8. The three nearest are C (1.2), D (1.8) and E (2.8), all asking_price, so KNN predicts asking_price by 3 votes to 0. B is fourth (3.2) and does not vote.", rubric: { type: "knn", neighbours: ["c", "d", "e"], label: "asking_price", other: "greeting", fourth: "b", dist: { a: 4.2, b: 3.2, c: 1.2, d: 1.8, e: 2.8 } } },
+    fresh: { q: "Different stored data: F 3 s greeting, G 5 s greeting, H 6 s asking_price, J 9 s asking_price. A new recording lasts 5.8 s. With k = 3, which label is predicted? Give the neighbours and the vote count.", hints: ["Compute |5.8 − length| for F, G, H and J.", "Sort the four distances and keep the three smallest."], solution: "Distances: F 2.8, G 0.8, H 0.2, J 3.2. Nearest three: H (asking_price), G (greeting), F (greeting). Prediction: greeting, by 2 votes to 1.", rubric: { type: "knn", neighbours: ["h", "g", "f"], label: "greeting", other: "asking_price", fourth: "j", dist: { f: 2.8, g: 0.8, h: 0.2, j: 3.2 } } },
+    recall: [{ q: "In one sentence: what does k control?", a: "How many of the nearest stored examples vote on the label." }, { q: "Why is recording length a weak feature for intent?", a: "Greetings and price questions can be any length; the words carry the intent." }],
+    concepts: ["knn", "distance", "python-lists"],
+    pending: "Determine the three nearest neighbours for the 5.2-second recording and predict its intent.",
+  };
+  L.d1b3 = {
+    outcome: "In about 40 minutes you should be able to split data into training and test sets, compute accuracy as x/n, and explain why a small test set is uncertain.",
+    hook: { q: "A student scores 3 out of 3 on a tiny quiz. Would you say they have mastered the topic?", a: "Not yet: 3 questions are too few to be sure. A model tested on very few phrases has the same problem." },
+    explain: [
+      { t: "Never score a model on the examples it learned from. Hold some rows back as a test set.", src: "material" },
+      { t: "Accuracy = correct predictions ÷ test examples. Always report the denominator, e.g. 9/12 (75%), like a COUNTIF over a COUNT in Excel.", src: "tutor" },
+      { t: "With 12 test phrases, one more right answer moves accuracy by about 8 points, so small test sets give uncertain results.", src: "tutor" },
+    ],
+    terms: [["training set", "Rows the model learns from."], ["test set", "Rows held back to measure the model."], ["accuracy", "Correct ÷ total, on the test set."]],
+    worked: { inputs: "Test predictions vs truth for 5 phrases: ✓ ✓ ✗ ✓ ✓.", steps: ["Count correct: 4.", "Count total: 5.", "4/5 = 0.8."], result: "Accuracy 4/5 (80%).", meaning: "80% sounds good, but one more mistake would make it 60%." },
+    python: { code: "from sklearn.model_selection import train_test_split\nX = [[1], [2], [4], [7], [8], [3], [6], [9]]\ny = [\"g\", \"g\", \"p\", \"p\", \"p\", \"g\", \"p\", \"p\"]\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)\nprint(len(X_train), len(X_test))", expected: "6 2", lines: [["train_test_split(...)", "Shuffles the rows and splits them into training and test parts."], ["test_size=0.25", "A quarter of the rows (2 of 8) go to the test set."], ["random_state=0", "Fixes the shuffle so you get the same split every time (reproducible)."], ["X_train, X_test, y_train, y_test = ...", "The function returns four things; this line names all four at once."]], predict: { q: "What will print?", a: "6 2 (6 training rows, 2 test rows)." }, change: { q: "Change test_size to 0.5. What prints?", a: "4 4." } },
+    ehugbo: { where: "Every flagship result is reported on held-out phrases, as x/n.", when: "Now.", task: "Decide which of your future phrases you will never train on (a held-out set), and write that rule down.", evidence: "A written held-out rule (e.g. one speaker's phrases kept for testing).", indirect: false },
+    research: [{ id: "paper-irokobench", title: "IrokoBench (Adelani et al., NAACL 2025)", tried: "A benchmark for evaluating language models on African languages.", worked: "Summary awaiting verification against the paper.", limitation: "Summary awaiting verification against the paper.", implication: "Before comparing with a benchmark, check how many test items each language has, so your x/n can be read alongside theirs.", status: "reference verified; summary awaiting verification" }],
+    guided: { q: "A model labels 12 test phrases and gets 9 right. Write the accuracy as a fraction and as a percentage.", hints: ["Accuracy = correct ÷ total.", "9 ÷ 12 = 0.75."], solution: "9/12 = 0.75 = 75%.", rubric: { type: "keywords", all: [["9/12", "9 / 12", "9 out of 12", "3/4"], ["75", "0.75", ".75"]] } },
+    fresh: { q: "On 8 held-out phrases, the predictions are: right, right, wrong, right, wrong, right, right, right. What is the accuracy, with its denominator?", hints: ["Count the rights.", "Divide by 8."], solution: "6/8 = 75%.", rubric: { type: "keywords", all: [["6/8", "6 / 8", "6 out of 8"], ["75", "0.75", ".75", "3/4"]] } },
+    recall: [{ q: "Why report 9/12 rather than just 75%?", a: "The denominator shows how much evidence there is." }],
+    concepts: ["train-test", "accuracy"],
+    pending: "Compute the accuracy for 9 right out of 12, as a fraction and a percentage.",
+  };
+  L.d1b4 = {
+    outcome: "In about 35 minutes you should be able to tell regression from classification and compute mean absolute error by hand.",
+    hook: { q: "You are estimating the price of yams at the market. If you guess ₦500 and it is ₦550, how wrong were you?", a: "₦50. Regression measures errors in the target's own units." },
+    explain: [{ t: "Regression predicts a number. Mean absolute error (MAE) averages how far the predictions are from the truth, ignoring the sign.", src: "material" }, { t: "MAE is in the same units as the target, so an MAE of 16.7 on prices in naira means about ₦16.7 off on average.", src: "tutor" }],
+    terms: [["regression", "Predicting a number."], ["MAE", "The average of |prediction − truth|."]],
+    worked: { inputs: "Predicted 10, 20; true 12, 17.", steps: ["Errors: |10−12| = 2, |20−17| = 3.", "Average: (2 + 3) ÷ 2 = 2.5."], result: "MAE 2.5.", meaning: "On average the predictions were 2.5 units off." },
+    python: { code: "from sklearn.metrics import mean_absolute_error\nprint(mean_absolute_error([12, 17], [10, 20]))", expected: "2.5", lines: [["mean_absolute_error(y_true, y_pred)", "The truth comes first, the predictions second."]], predict: { q: "What prints?", a: "2.5" }, change: { q: "Change 20 to 17. What prints?", a: "1.0" } },
+    ehugbo: { where: "The flagship is classification (intents), so MAE is not its main metric.", when: "Later, if ever (e.g. rating scales in human evaluation).", task: "Write one sentence on why intent prediction is classification, not regression.", evidence: "That sentence.", indirect: true },
+    research: [],
+    guided: { q: "Predicted prices 100, 150, 200; true prices 110, 140, 230. Compute the MAE.", hints: ["Errors: 10, 10 and 30.", "Average them."], solution: "(10 + 10 + 30) ÷ 3 = 50/3 ≈ 16.7.", rubric: { type: "numeric", value: 16.67, tol: 0.1 } },
+    fresh: { q: "Predicted 50 and 80; true 60 and 70. Compute the MAE.", hints: ["Errors are 10 and 10."], solution: "MAE = (10 + 10) ÷ 2 = 10.", rubric: { type: "numeric", value: 10, tol: 0.01 } },
+    recall: [{ q: "Is predicting a price classification or regression?", a: "Regression." }],
+    concepts: ["regression"],
+    pending: "Compute the MAE for predictions 100, 150, 200 against 110, 140, 230.",
+  };
+  const conceptOf = { d2b1: ["cross-validation"], d2b2: ["regularisation"], d2b3: ["class-metrics"], d2b4: ["tuning"], d3b1: ["preprocessing"], d3b2: ["preprocessing"], d3b3: ["preprocessing"], d3b4: ["model-comparison"] };
+
+  // Small flagship contributions that course skills make possible. Proposed until you complete them.
+  const CONTRIBUTIONS = [
+    { id: "c-table", title: "Phrase table with wording, meaning, intent and context", concept: "features-labels", lesson: "skl-supervised:d1b1" },
+    { id: "c-labels", title: "Intent-label definitions (what counts as asking_price, greeting, praise)", concept: "features-labels", lesson: "skl-supervised:d1b1" },
+    { id: "c-quality", title: "Data-quality check: duplicates, missing labels, spelling variants", concept: "preprocessing", lesson: "skl-supervised:d3b2" },
+    { id: "c-baseline", title: "A simple baseline (keyword rule or KNN) on your phrases", concept: "knn", lesson: "skl-supervised:d1b2" },
+    { id: "c-heldout", title: "A held-out test set rule", concept: "train-test", lesson: "skl-supervised:d1b3" },
+    { id: "c-errors", title: "A short error analysis of baseline mistakes", concept: "model-comparison", lesson: "skl-supervised:d3b4" },
+  ];
+
+  window.SEED_LESSONS = { lessons: L, conceptOf, CONCEPTS, CONTRIBUTIONS };
+})();
