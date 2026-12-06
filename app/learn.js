@@ -253,7 +253,7 @@
         const words = (p.text.match(/\S+/g) || []).length;
         if (p.error) flags.push("unreadable");
         else if (p.text.replace(/\s/g, "").length < 25) flags.push("image-only");
-        if (/[�-]/.test(p.text)) flags.push("symbols-lost");
+        if (/[\uFFFD\uE000-\uF8FF]/.test(p.text)) flags.push("symbols-lost");
         if ((p.tableRows || 0) >= 3) flags.push("table");
         const codeLines = (p.lines || []).filter((l) => l.code || /^(import |from \w+ import|print\(|def |for .* in |[a-z_]+\s*=\s*\S)/.test(l.t)).length;
         if (codeLines >= 2 && unit === "PDF page" && !/\n\s{2,}\S/.test(p.text) && /:\s*$/m.test(p.text)) flags.push("code-indent");
