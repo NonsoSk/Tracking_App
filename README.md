@@ -2,6 +2,7 @@
 
 A 12-month plan (22 Sep 2026 → 20 Sep 2027) to learn Python and machine learning from scratch for fintech, find 5+ mentors, and ship 2+ real-world projects, with a tracker app to run it.
 
+- **[APP_OVERVIEW.md](APP_OVERVIEW.md)**: everything about the app in one file (features, structure, data model, design, change history, status).
 - **[GUIDE.md](GUIDE.md)**: the complete written guide: phases, weekly rhythm, learning method, projects and the mentorship playbook.
 - **[app/](app/)**: the tracker app (plain HTML/JS, no install).
 
