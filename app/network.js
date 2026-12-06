@@ -1,110 +1,116 @@
-/*
- * Mentor-network data: target markets, fintech companies with data teams,
- * places mentors gather, and message templates.
- */
+/* Ẹhugbo AI Research Planner: network data.
+ * The directory lists only what the research check could confirm on 6 Dec 2026, each with its
+ * source URL. People are listed for the work they verifiably published, not for a current
+ * role unless that role was confirmed on their own or their institution's page. */
 (function () {
-  const markets = [
-    { id: "us-e", name: "United States (East)", tz: "America/New_York", primary: true,
-      companies: ["Capital One", "JPMorgan Chase", "American Express", "Mastercard", "Bloomberg", "Betterment", "Dave", "Marqeta", "Paxos", "Chime"] },
-    { id: "us-c", name: "United States (Central)", tz: "America/Chicago", primary: true,
-      companies: ["Discover", "Northern Trust", "Avant", "Enova", "Fiserv", "Synchrony"] },
-    { id: "us-w", name: "United States (West)", tz: "America/Los_Angeles", primary: true,
-      companies: ["Stripe", "Plaid", "Brex", "Ramp", "Affirm", "SoFi", "Robinhood", "Mercury", "Upstart", "Block (Cash App)", "PayPal", "Visa"] },
-    { id: "lu", name: "Luxembourg", tz: "Europe/Luxembourg", primary: true,
-      companies: ["PayPal Europe", "Amazon Payments Europe", "Rakuten Europe Bank", "Advanzia Bank", "BGL BNP Paribas", "Spuerkeess", "Banque Internationale à Luxembourg", "Clearstream", "LHoFT (fintech hub)"] },
-    { id: "dk", name: "Denmark", tz: "Europe/Copenhagen", primary: true,
-      companies: ["Lunar", "Pleo", "Danske Bank", "Saxo Bank", "Nets (Nexi Group)", "Vipps MobilePay", "Nordea", "Ageras", "Copenhagen FinTech (hub)"] },
-    { id: "uk", name: "United Kingdom", tz: "Europe/London",
-      companies: ["Revolut", "Monzo", "Wise", "Starling Bank", "Checkout.com", "GoCardless", "Zopa", "OakNorth", "ClearScore"] },
-    { id: "nl", name: "Netherlands", tz: "Europe/Amsterdam",
-      companies: ["Adyen", "bunq", "Mollie", "Bitvavo", "ING"] },
-    { id: "de", name: "Germany", tz: "Europe/Berlin",
-      companies: ["N26", "Trade Republic", "Solaris", "Scalable Capital", "Raisin", "SumUp"] },
-    { id: "ie", name: "Ireland", tz: "Europe/Dublin",
-      companies: ["Stripe (Dublin)", "Fenergo", "Wayflyer", "Revolut (Dublin)"] },
-    { id: "se", name: "Sweden", tz: "Europe/Stockholm",
-      companies: ["Klarna", "Tink", "Trustly", "Anyfin"] },
-    { id: "ee", name: "Estonia", tz: "Europe/Tallinn",
-      companies: ["Wise (Tallinn)", "LHV", "Inbank", "Veriff"] },
-    { id: "sg", name: "Singapore", tz: "Asia/Singapore",
-      companies: ["Grab Financial Group", "Airwallex", "Nium", "Aspire", "Funding Societies", "Endowus"] },
-    { id: "ae", name: "United Arab Emirates", tz: "Asia/Dubai",
-      companies: ["Tabby", "Sarwa", "Ziina", "YAP"] },
-    { id: "ng", name: "Nigeria", tz: "Africa/Lagos",
-      companies: ["Flutterwave", "Paystack", "Moniepoint", "Kuda", "OPay", "PalmPay", "FairMoney", "Carbon", "Interswitch"] },
-    { id: "ke", name: "Kenya", tz: "Africa/Nairobi",
-      companies: ["M-KOPA", "Safaricom (M-Pesa)", "Tala", "Branch"] },
-    { id: "br", name: "Brazil", tz: "America/Sao_Paulo",
-      companies: ["Nubank", "PicPay", "Stone", "Creditas", "Banco Inter"] },
-    { id: "ca", name: "Canada", tz: "America/Toronto",
-      companies: ["Wealthsimple", "KOHO", "Borrowell", "RBC (Borealis AI)"] },
-    { id: "in", name: "India", tz: "Asia/Kolkata",
-      companies: ["Razorpay", "PhonePe", "CRED", "Paytm", "Zerodha"] },
+  const CHECKED = "2026-12-06";
+
+  const HELP = [
+    { id: "pyml", t: "Python / ML engineering", q: "machine learning engineer Python", kw: ["python", "machine learning", "pytorch", "scikit"] },
+    { id: "mnlp", t: "Multilingual NLP", q: "multilingual NLP", kw: ["multilingual", "cross-lingual", "nlp"] },
+    { id: "lowres", t: "Low-resource languages", q: "low-resource African languages NLP", kw: ["low-resource", "african", "igbo", "yoruba", "hausa", "masakhane"] },
+    { id: "asr", t: "Speech recognition (ASR)", q: "African languages speech recognition", kw: ["asr", "speech recognition", "speech"] },
+    { id: "tts", t: "Text-to-speech (TTS)", q: "text-to-speech low-resource", kw: ["tts", "text-to-speech", "speech synthesis"] },
+    { id: "llmeval", t: "LLM evaluation", q: "LLM evaluation benchmark", kw: ["evaluation", "benchmark", "llm-as-a-judge", "judge"] },
+    { id: "dataset", t: "Dataset design", q: "dataset creation annotation African languages", kw: ["dataset", "corpus", "annotation", "benchmark"] },
+    { id: "repro", t: "Reproducibility", q: "reproducibility NLP", kw: ["reproduc", "replication", "open source"] },
+    { id: "grad", t: "Graduate research", q: "PhD MSc NLP advice", kw: ["phd", "msc", "graduate", "supervis"] },
   ];
 
-  const places = [
-    { t: "ADPList", u: "https://adplist.org/", why: "Free platform where professionals volunteer as mentors. Filter by Data Science. The easiest 'yes' you'll get." },
-    { t: "DataTalks.Club", u: "https://datatalks.club/", why: "Large free data community with a Slack. Practitioners answer questions and run free courses." },
-    { t: "MentorCruise", u: "https://mentorcruise.com/", why: "Paid mentoring. Useful for seeing which data scientists enjoy mentoring; many also post on LinkedIn." },
-    { t: "Kaggle discussions", u: "https://www.kaggle.com/discussions", why: "People who write helpful notebooks on credit/fraud datasets are often mid-level and generous." },
-    { t: "Luxembourg House of Financial Technology", u: "https://www.lhoft.com/", why: "Luxembourg's fintech hub. Its events and member startups list people to follow." },
-    { t: "Copenhagen FinTech", u: "https://copenhagenfintech.dk/", why: "Denmark's fintech hub; members and event speakers are good prospects." },
+  const REGIONS = [
+    { id: "ng", t: "Nigeria", tz: "Africa/Lagos", q: "Nigeria" },
+    { id: "af", t: "Africa (wider)", tz: "Africa/Johannesburg", q: "Africa" },
+    { id: "uae", t: "UAE / MBZUAI", tz: "Asia/Dubai", q: "MBZUAI" },
+    { id: "eu", t: "Europe", tz: "Europe/London", q: "Europe" },
+    { id: "na", t: "North America", tz: "America/Toronto", q: "" },
+    { id: "intl", t: "International / online", tz: "UTC", q: "" },
   ];
 
-  // Placeholders: {first} {company} {postTopic} {myName} {oneLiner} {week} {project} {projectLink} {ask} {win}
-  const templates = [
-    { id: "connect", stage: "Connection request", limit: 200,
-      when: "After 30+ days of engaging and at least 4 real comments. Tuesday–Thursday, 8–10am their time.",
-      body: "Hi {first}, I've learned a lot from your posts on {postTopic} over the past few weeks. I'm building fintech ML projects and would value being connected. {myName}" },
-    { id: "connect-b", stage: "Connection request (alt.)", limit: 200,
-      when: "Use if they replied to one of your comments.",
-      body: "Hi {first}, thanks for replying to my comment on your {postTopic} post. It changed how I approached my own project. Would love to stay connected. {myName}" },
-    { id: "accepted", stage: "After they accept", limit: 0,
-      when: "1–3 days after they accept. Lead with admiration and value; make a small ask, not 'will you be my mentor'.",
-      body: "Thanks for connecting, {first}.\n\nYour post on {postTopic} stuck with me. [One sentence on the exact idea you took from it.] I applied it in my own work: [what you did with it].\n\nA bit about me: I'm {oneLiner}. I'm {week} weeks into a 12-month plan and recently built {project} ({projectLink}).\n\nI know your time is valuable, so a small ask: would you be open to a 15-minute call in the next few weeks? If a call is too much, I'd be just as grateful for your view on one question: {ask}\n\nEither way, thank you for sharing your work so openly.\n{myName}" },
-    { id: "follow1", stage: "Follow-up (7 days)", limit: 0,
-      when: "7 days after your message with no reply. One follow-up only, and add something new.",
-      body: "Hi {first}, a quick and pressure-free follow-up. Since my last note I've {win}. If a 15-minute chat ever fits your schedule I'd be grateful; if not, I'll keep learning from your posts." },
-    { id: "thanks", stage: "Thank-you after a call", limit: 0,
-      when: "Within 24 hours of the call.",
-      body: "Thank you for your time today, {first}. Your advice on [topic] is going straight into my plan. This week I'll [specific action].\n\nI'll share how it goes. {myName}" },
-    { id: "ask", stage: "The mentorship ask", limit: 0,
-      when: "After 1–2 good conversations, once you've acted on their advice and reported back.",
-      body: "Hi {first}, I took your advice on [topic] and [result, with a link if possible].\n\nTalking with you has helped more than any course. Would you be open to a short check-in once a month? I'll come prepared every time: a written update, what I did with your last advice, and one specific question, so it's an easy 20 minutes for you.\n\nNo worries at all if the timing isn't right. {myName}" },
-    { id: "monthly", stage: "Monthly mentor update", limit: 0,
-      when: "Once a month to every mentor and warm contact. This is what turns a single call into a mentor.",
-      body: "Hi {first}, my monthly update (2-minute read):\n\n• Shipped: {win}\n• Learned: [one concept]\n• Stuck on: [one problem]\n• Your last advice: [what I did with it]\n\nOne question: {ask}\n\nThank you for being part of this. {myName}" },
-    { id: "email", stage: "Email (if LinkedIn goes quiet)", limit: 0,
-      when: "Only after a LinkedIn follow-up got no reply, and only to a verified work email. Subject: \"Your {postTopic} post + one question from a fintech ML learner\"",
-      body: "Hi {first},\n\nI've followed your LinkedIn posts on {postTopic} for a while. They've shaped how I'm learning. I'm {oneLiner}, and I recently built {project} ({projectLink}).\n\nI have one focused question I think you're uniquely placed to answer: {ask}\n\nA two-line reply would mean a lot. Thank you for sharing your work.\n\n{myName}" },
+  const ROLES = [
+    ["mentor", "Mentor"], ["peer", "Peer"], ["supervisor", "Potential supervisor"], ["language", "Language collaborator"], ["admissions", "Admissions contact"],
   ];
 
-  const commentFormula = [
-    { k: "Anchor", v: "Quote or name the one specific point you're reacting to. It proves you read the post." },
-    { k: "Add", v: "Add something new: a result from your weekly fintech problem, a counter-example, or a resource." },
-    { k: "Ask", v: "End with a genuine question they'd enjoy answering. Questions get replies; replies build familiarity." },
-  ];
-  const commentExamples = [
-    "\"Your point about PR-AUC over ROC-AUC for fraud hit home. On the ULB card dataset this week, my ROC-AUC was 0.97 but PR-AUC only 0.71. Do you set thresholds on precision targets or on an alert budget for analysts?\"",
-    "\"Interesting that you monitor PSI monthly. I just computed it on Lending Club 2015 vs 2018 and DTI drifted most (0.31). When a feature drifts like that, do you retrain or recalibrate first?\"",
-    "\"The reason-codes example is so useful. I'm generating SHAP-based reason codes for a Home Credit model and struggling to word them for customers. Do you map SHAP features to a fixed list of approved reasons?\"",
-  ];
-  const callQuestions = [
-    "What does a typical week look like for a data scientist on your team?",
-    "Which skill made the biggest difference in your first two years?",
-    "Looking at my latest project, what would make it stronger for a fintech hiring manager?",
-    "What mistake do junior data scientists in fintech make most often?",
-    "If you were starting again today, what would you learn in the next 3 months?",
-    "Is there anyone else you think I should talk to?",
-  ];
-  const fitCriteria = [
-    { id: "level", t: "2–8 years of experience (not Head/Director/VP)" },
-    { id: "fintech", t: "Works at a fintech, bank or payments company" },
-    { id: "posts", t: "Posts or comments at least monthly" },
-    { id: "replies", t: "Replies to comments on their posts" },
-    { id: "mentors", t: "Mentions mentoring, ADPList, teaching or community work" },
-    { id: "path", t: "Career path you'd like to follow (similar background or country move)" },
+  // Verified on the source pages listed (6 Dec 2026). Join routes are as stated on those pages.
+  const COMMUNITIES = [
+    { id: "masakhane", t: "Masakhane", region: "af", help: ["lowres", "mnlp", "dataset"], url: "https://www.masakhane.io/", status: "verified", note: "Grassroots NLP community for African languages. Join via Slack, Google Groups/mailing list and weekly meetings." },
+    { id: "indaba", t: "Deep Learning Indaba", region: "af", help: ["pyml", "grad"], url: "https://deeplearningindaba.com/", status: "verified", note: "Grassroots movement of African AI researchers; the 2027 Indaba is listed for South Africa." },
+    { id: "lanfrica", t: "Lanfrica", region: "af", help: ["dataset", "lowres"], url: "https://lanfrica.com/", status: "verified", note: "Maps African language resources, datasets and models. Contact: the address published on its site." },
+    { id: "igboapi", t: "IgboAPI (Nkọwa okwu)", region: "ng", help: ["lowres", "dataset", "asr"], url: "https://igboapi.com/", status: "verified", note: "Open-source Igbo language-technology platform; recruiting Igbo audio recorders and translators." },
+    { id: "lelapa", t: "Lelapa AI", region: "af", help: ["asr", "mnlp"], url: "https://lelapa.ai/", status: "verified", note: "Company building resource-efficient language AI for African languages." },
+    { id: "intron", t: "Intron", region: "af", help: ["asr"], url: "https://www.intron.io/", status: "verified", note: "African speech AI company (multilingual, code-switched speech)." },
+    { id: "hausanlp", t: "HausaNLP", region: "ng", help: ["lowres", "dataset"], url: "https://hausanlp.github.io/", status: "needs-verification", note: "Could not be checked: the site redirects to hausanlp.org, which the checker could not reach." },
+    { id: "dsn", t: "Data Science Nigeria", region: "ng", help: ["pyml", "grad"], url: "https://www.datasciencenigeria.org/", status: "needs-verification", note: "Could not be checked: the checker could not reach the site." },
+    { id: "acl", t: "ACL Anthology (find authors through papers)", region: "intl", help: ["mnlp", "lowres", "llmeval", "repro"], url: "https://aclanthology.org/", status: "verified", note: "Use it to find the venue and authors of a paper before contacting anyone." },
   ];
 
-  window.NETWORK = { markets, places, templates, commentFormula, commentExamples, callQuestions, fitCriteria };
+  // People: the evidence is a verified paper or page. Affiliation is stated only where verified.
+  const PEOPLE = [
+    { id: "adelani", name: "David Ifeoluwa Adelani", role: "supervisor", region: "na", tz: "America/Toronto", help: ["lowres", "mnlp", "dataset", "llmeval"], affiliation: "McGill University and Mila (verified on his site and Mila profile)", source: "https://dadelani.github.io/", status: "verified",
+      paper: "IrokoBench (NAACL 2025); MasakhaNER (TACL 2021)", why: "Leads widely used African-language benchmarks; his site says he is recruiting 1–2 PhD students for fall 2027 (multilinguality, post-training and VLMs for low-resource languages).", route: "His site says applications go through Mila's request-for-supervision process.", question: "For a dialect with no ISO code, such as Ẹhugbo (Afikpo), would you evaluate it as part of Igbo or separately?" },
+    { id: "koto", name: "Fajri Koto", role: "supervisor", region: "uae", tz: "Asia/Dubai", help: ["mnlp", "llmeval", "dataset"], affiliation: "Needs verification (MBZUAI pages could not be read)", source: "https://arxiv.org/abs/2402.12840", status: "paper-verified",
+      paper: "ArabicMMLU (Findings ACL 2024); IndoMMLU (EMNLP 2023)", why: "Culturally grounded, local-language benchmarks are the model for Companion A.", question: "When building a culturally grounded benchmark for a very small language, how many items did you find enough to show a meaningful difference?" },
+    { id: "hli", name: "Haonan Li", role: "mentor", region: "uae", tz: "Asia/Dubai", help: ["mnlp", "llmeval"], affiliation: "Needs verification", source: "https://arxiv.org/abs/2305.15011", status: "paper-verified",
+      paper: "Bactrian-X (2023); Do-Not-Answer (Findings EACL 2024)", why: "Multilingual instruction tuning with LoRA (relevant to Week 38).", question: "For a language with very few instruction examples, would you adapt with LoRA or rely on retrieval of reviewed replies?" },
+    { id: "ywang", name: "Yuxia Wang", role: "mentor", region: "uae", tz: "Asia/Dubai", help: ["llmeval"], affiliation: "Needs verification", source: "https://arxiv.org/abs/2305.14902", status: "paper-verified",
+      paper: "M4 (EACL 2024); Do-Not-Answer (Findings EACL 2024)", why: "LLM evaluation and detection (Companion B).", question: "How did you check that your evaluation labels were reliable before measuring detectors?" },
+    { id: "olatunji", name: "Tobi Olatunji", role: "mentor", region: "af", tz: "Africa/Lagos", help: ["asr", "dataset"], affiliation: "Needs verification (personal site could not be read)", source: "https://arxiv.org/abs/2310.00274", status: "paper-verified",
+      paper: "AfriSpeech-200 (TACL 2023)", why: "Pan-African accented speech dataset; relevant to the speech phase.", question: "For a pilot with 2–3 speakers, which ASR error analysis would be most informative?" },
+    { id: "shmuhammad", name: "Shamsuddeen Hassan Muhammad", role: "mentor", region: "ng", tz: "Africa/Lagos", help: ["lowres", "dataset"], affiliation: "Needs verification (site could not be read)", source: "https://arxiv.org/abs/2302.08956", status: "paper-verified",
+      paper: "AfriSenti (EMNLP 2023)", why: "Large community annotation project across African languages.", question: "How did you handle dialect and spelling variation when annotators disagreed?" },
+    { id: "ezeani", name: "Ignatius Ezeani", role: "mentor", region: "eu", tz: "Europe/London", help: ["lowres", "mnlp"], affiliation: "Needs verification", source: "https://arxiv.org/abs/2004.00648", status: "paper-verified",
+      paper: "Igbo–English Machine Translation: An Evaluation Benchmark (2020)", why: "Igbo NLP benchmark; dialect questions apply directly.", question: "Did dialectal Igbo (such as Afikpo) appear in your data, and how was it handled?" },
+    { id: "uzor", name: "Blessing Ngozi Uzor", role: "peer", region: "intl", tz: "UTC", help: ["lowres", "llmeval"], affiliation: "Needs verification", source: "https://arxiv.org/abs/2610.35168", status: "paper-verified",
+      paper: "Do Language Models Understand Igbo Culture? Beyond Multiple Choice (arXiv, Oct 2026)", why: "Very recent Igbo cultural evaluation work; the closest work to Companion A's extension.", question: "Would a small set of Ẹhugbo-specific items be a useful extension, or should it stay separate?" },
+    { id: "tyen", name: "Gladys Tyen", role: "peer", region: "eu", tz: "Europe/London", help: ["llmeval"], affiliation: "Needs verification", source: "https://arxiv.org/abs/2311.08516", status: "paper-verified",
+      paper: "LLMs cannot find reasoning errors, but can correct them given the error location (Findings ACL 2024)", why: "The nearest prior work for Companion B.", question: "Would you expect your findings to hold for short numeric explanations with a single planted error?" },
+  ];
+
+  // Outreach stages, in order. "Sent" for a stage is recorded separately from drafting or opening a link.
+  const STAGES = [
+    { id: "identified", t: "Identified" },
+    { id: "paper", t: "Paper comment", follow: 0, tip: "Comment publicly on one specific result in their paper or post (no ask)." },
+    { id: "connect", t: "Connection request", follow: 10, tip: "A short note that names one shared interest." },
+    { id: "question", t: "One focused question", follow: 10, tip: "One technical question they can answer in two minutes." },
+    { id: "pilot", t: "Pilot feedback request", follow: 10, tip: "Share a one-page pilot note; ask for one specific piece of feedback." },
+    { id: "call", t: "Short call request", follow: 7, tip: "Only after a reply: 15 minutes, 2–3 slots in their time zone." },
+    { id: "thanks", t: "Thank-you", follow: 0, tip: "Within 24 hours, naming the advice you will act on." },
+    { id: "followup", t: "Follow-up", follow: 0, tip: "One polite follow-up, only if they allow it." },
+    { id: "update", t: "Progress update", follow: 30, tip: "What you did with their advice, with a link." },
+  ];
+  const RELATION = [["none", "No reply yet"], ["replied", "Replied"], ["mentor", "Mentor"], ["peer", "Peer"], ["collaborator", "Collaborator"], ["declined", "Declined"], ["stop", "Asked for no further contact"]];
+
+  // Fit criteria: transparent points, shown with the total. The user can override the total.
+  const FIT = [
+    { id: "topic", t: "Their published work overlaps your focus (per matching help area)", pts: 1, max: 3, auto: true },
+    { id: "verified", t: "Identity and work verified from a source URL", pts: 1, auto: true },
+    { id: "route", t: "A published contact route or instruction exists", pts: 1 },
+    { id: "tz", t: "Working hours overlap with Lagos (±3 h)", pts: 1, auto: true },
+    { id: "recent", t: "Active in the last 12 months (paper, repo or post)", pts: 1 },
+    { id: "role", t: "Their role matches what you need from them", pts: 1 },
+  ];
+
+  const T = (id, stage, label, subject, body) => ({ id, stage, label, subject, body });
+  const TEMPLATES = [
+    T("paper", "paper", "Paper comment (public)", "", "Thank you for {paper}. The finding that [one specific result] stood out to me because I'm working on intent classification for Ẹhugbo (Afikpo), a dialect of Igbo. [One sentence on what you'll try because of it.]"),
+    T("connect", "connect", "Connection request (≤300 characters)", "", "Hello {first}, I read {paper} and I'm starting a small project on Ẹhugbo (Afikpo Igbo) text assistants. I'd value following your work. No ask, just a connection. {me}"),
+    T("question", "question", "One focused technical question", "Question about {paper}", "Dear {salutation},\n\nI'm {me}, a data-science student at Miva Open University working on a small Ẹhugbo (Afikpo Igbo) intent-classification pilot.\n\nIn {paper}, [specific detail]. My question: {question}\n\nA one-line answer would help me a lot. Thank you for your time.\n\nBest regards,\n{me}"),
+    T("pilot", "pilot", "Pilot feedback request", "One-page pilot note: feedback on one point?", "Dear {salutation},\n\nThank you again for [earlier help]. I've written a one-page note on my pilot: {pilot}\n\nResult so far: [x/n, with the limitation].\n\nCould you tell me whether [one specific choice, e.g. splitting by speaker] is reasonable? Nothing more is needed.\n\nBest regards,\n{me}"),
+    T("call", "call", "Short call request (after a reply)", "15 minutes on {topic}?", "Dear {salutation},\n\nThank you for your reply about {topic}. Would you have 15 minutes for a short call? I could do {slots} ({tz}). If email is easier, that's completely fine.\n\nBest regards,\n{me}"),
+    T("thanks", "thanks", "Thank-you", "Thank you", "Dear {salutation},\n\nThank you for your time and your advice on [topic]. I'm going to [specific action] this week and will share what I find.\n\nBest regards,\n{me}"),
+    T("followup", "followup", "One follow-up (only if allowed)", "Re: {lastSubject}", "Dear {salutation},\n\nA gentle follow-up on my note from {lastDate}. I understand you're busy, so no need to reply if it isn't a good time.\n\nBest regards,\n{me}"),
+    T("update", "update", "Progress update", "Update: what I did with your advice", "Dear {salutation},\n\nA short update: following your advice on [topic], I [action]. Result: [x/n]. Link: {pilot}\n\nNext I'm planning to [next step]. Thank you again.\n\nBest regards,\n{me}"),
+  ];
+
+  // Search builders: no seniority filter, so professors and PIs are never hidden.
+  const SOURCES = [
+    { id: "acl", t: "ACL Anthology (via search)", url: (q) => `https://www.google.com/search?q=${encodeURIComponent("site:aclanthology.org " + q)}` },
+    { id: "arxiv", t: "arXiv", url: (q) => `https://arxiv.org/search/?query=${encodeURIComponent(q)}&searchtype=all` },
+    { id: "scholar", t: "Google Scholar", url: (q) => `https://scholar.google.com/scholar?q=${encodeURIComponent(q)}` },
+    { id: "github", t: "GitHub repositories", url: (q) => `https://github.com/search?q=${encodeURIComponent(q)}&type=repositories` },
+    { id: "hf", t: "Hugging Face models", url: (q) => `https://huggingface.co/models?search=${encodeURIComponent(q)}` },
+    { id: "labs", t: "Lab and university pages", url: (q) => `https://www.google.com/search?q=${encodeURIComponent(q + " lab members OR people")}` },
+    { id: "linkedin", t: "LinkedIn people", url: (q) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(q)}` },
+  ];
+
+  window.NETWORK = { checked: CHECKED, HELP, REGIONS, ROLES, COMMUNITIES, PEOPLE, STAGES, RELATION, FIT, TEMPLATES, SOURCES };
 })();
