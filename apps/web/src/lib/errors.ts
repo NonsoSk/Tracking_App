@@ -45,6 +45,8 @@ const MESSAGES: Record<string, string> = {
   code_full: 'The maximum number of grievances for this code has been reached.',
   act_as_not_allowed: 'Only the Super Administrator can act as another role.',
   demo_not_started: 'Choose a role first, then add sample grievances.',
+  email_in_use: 'This email address is already used by another account. Each person needs their own email address.',
+  phone_in_use: 'This phone number is already used by another account. Each person needs their own phone number.',
   member_email_company: 'Please use your personal email address (for example Gmail). Company addresses are for Indorama staff accounts.',
   email_domain_not_allowed: 'Staff must use their company email address. Use an address on the company domain set under Settings → Company email domains.',
   monthly_limit: 'You have sent the most grievances allowed this month. You can send another from the 1st of next month. For anything urgent, please contact the Community Relations office.',

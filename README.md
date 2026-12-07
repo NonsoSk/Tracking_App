@@ -146,7 +146,8 @@ The source workbooks contain complainant names and phone numbers. **Do not commi
    [`13-update-2026-10-03.sql`](supabase/setup/13-update-2026-10-03.sql), then
    [`14-update-2026-12-03.sql`](supabase/setup/14-update-2026-12-03.sql), then
    [`15-update-2026-12-07.sql`](supabase/setup/15-update-2026-12-07.sql), then
-   [`16-update-2026-12-07-demo.sql`](supabase/setup/16-update-2026-12-07-demo.sql).
+   [`16-update-2026-12-07-demo.sql`](supabase/setup/16-update-2026-12-07-demo.sql), then
+   [`17-update-2026-12-07-unique.sql`](supabase/setup/17-update-2026-12-07-unique.sql).
 2. Authentication → Users → Add user (Auto Confirm) **for yourself only**, then run
    [`01-make-me-super-admin.sql`](supabase/setup/01-make-me-super-admin.sql) with your email.
 3. Deploy `apps/web` on Netlify from this repository ([`netlify.toml`](netlify.toml)) with `VITE_SUPABASE_URL` and
@@ -198,6 +199,9 @@ it was checked by code), community, email, address, member since and how many gr
 by commas). From then on, staff accounts can only be created or invited with an address on those domains. Viewers
 (community leaders) may use any address. Existing accounts on other addresses are marked in **Users & officers**
 ("Not a company email"); create a new account on the company address and disable the old one.
+
+Every person has their own phone number and email address: the same phone number or email (in any letter case)
+cannot be used by two accounts, whether or not the text-message code is switched on.
 
 Community members sign in with their phone number and PIN. Their optional contact email must be a personal
 address (e.g. Gmail): company addresses are refused for members, and staff cannot switch theirs to a personal one.
