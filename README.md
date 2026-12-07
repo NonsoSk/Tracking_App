@@ -144,7 +144,8 @@ The source workbooks contain complainant names and phone numbers. **Do not commi
    [`11-update-2026-10-01.sql`](supabase/setup/11-update-2026-10-01.sql), then
    [`12-update-2026-10-02.sql`](supabase/setup/12-update-2026-10-02.sql), then
    [`13-update-2026-10-03.sql`](supabase/setup/13-update-2026-10-03.sql), then
-   [`14-update-2026-12-03.sql`](supabase/setup/14-update-2026-12-03.sql).
+   [`14-update-2026-12-03.sql`](supabase/setup/14-update-2026-12-03.sql), then
+   [`15-update-2026-12-07.sql`](supabase/setup/15-update-2026-12-07.sql).
 2. Authentication → Users → Add user (Auto Confirm) **for yourself only**, then run
    [`01-make-me-super-admin.sql`](supabase/setup/01-make-me-super-admin.sql) with your email.
 3. Deploy `apps/web` on Netlify from this repository ([`netlify.toml`](netlify.toml)) with `VITE_SUPABASE_URL` and
@@ -196,6 +197,20 @@ it was checked by code), community, email, address, member since and how many gr
 by commas). From then on, staff accounts can only be created or invited with an address on those domains. Viewers
 (community leaders) may use any address. Existing accounts on other addresses are marked in **Users & officers**
 ("Not a company email"); create a new account on the company address and disable the old one.
+
+Community members sign in with their phone number and PIN. Their optional contact email must be a personal
+address (e.g. Gmail): company addresses are refused for members, and staff cannot switch theirs to a personal one.
+
+### Act as (Super Admin)
+
+**Administration → Act as**: choose the kind of user (community member, officer, supervisor, CR staff, viewer,
+data entry) and the person, then **Act as** to see the portal exactly as they do. It is **view-only**: the database
+refuses every change in that session (sending, replying, resolving, profile changes), and opening their
+notifications does not mark them read. A red-edged bar shows who you are viewing; **Exit** returns to your own
+account. Start and end are in the audit log. Super Admins cannot be acted as.
+
+Setup: deploy the Edge Function `supabase/functions/act-as/index.ts` as `act-as` (Via editor, paste, Deploy) and
+switch **off** "Verify JWT" in its Details (it checks the caller itself). No secrets are needed.
 
 ### Email to officers when a grievance is assigned
 

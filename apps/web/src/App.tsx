@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { Eye } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/auth';
@@ -16,7 +17,7 @@ import { UpdatePrompt } from '@/app/UpdatePrompt';
 const StaffApp = lazy(() => import('@/staff/StaffApp'));
 
 export default function App() {
-  const { ready, session, isStaff, access, profile, hasBoth, mode } = useAuth();
+  const { ready, session, isStaff, access, profile, hasBoth, mode, actingAs } = useAuth();
   const loc = useLocation();
   if (!ready) return <Spinner label="Opening" />;
 
@@ -31,17 +32,34 @@ export default function App() {
     );
   }
   if (access && !access.is_active) return <Disabled />;
-  // Invited staff choose their password before anything else.
-  if (profile?.must_set_password) return <SetPassword />;
+  // Invited staff choose their password before anything else (not while the Super Admin is only viewing).
+  if (profile?.must_set_password && !actingAs) return <SetPassword />;
   if (isStaff && !(hasBoth && mode === 'member')) {
     return (
       <Suspense fallback={<Spinner label="Opening workspace" />}>
         <StaffApp />
         <UpdatePrompt />
+        {actingAs && <ActingBanner />}
       </Suspense>
     );
   }
-  return <MemberApp />;
+  return <><MemberApp />{actingAs && <ActingBanner />}</>;
+}
+
+/** Always visible while the Super Admin views the app as someone else. */
+function ActingBanner() {
+  const { actingAs, signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="status" className="fixed inset-x-3 bottom-[5.5rem] z-50 mx-auto flex max-w-xl items-center gap-3 rounded-2xl bg-[#1A1F36] px-4 py-3 text-white shadow-[0_12px_32px_rgb(0_0_0/0.35)] ring-2 ring-[#C00000] lg:bottom-5 lg:left-[288px]">
+      <Eye className="h-5 w-5 shrink-0 text-[#FF8A8A]" aria-hidden />
+      <p className="min-w-0 flex-1 text-sm leading-snug">
+        <b>Viewing as {actingAs?.name ?? 'someone'}</b><span className="text-white/75"> · view-only, nothing can be changed</span>
+      </p>
+      <button disabled={busy} onClick={async () => { setBusy(true); await signOut(); }}
+        className="shrink-0 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[#0033A1] disabled:opacity-60">{busy ? 'Exiting…' : 'Exit'}</button>
+    </div>
+  );
 }
 
 function MemberApp() {

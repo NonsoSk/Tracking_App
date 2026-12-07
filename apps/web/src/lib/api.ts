@@ -92,6 +92,13 @@ export const api = {
   listStaff: () => rpc<{ id: string; full_name: string; job_title: string | null; roles: string[]; is_active: boolean }[]>('list_staff'),
   codes: () => rpc<SubmissionCode[]>('list_submission_codes', { p_include_inactive: true }),
   createCode: (p: Record<string, unknown>) => rpc<SubmissionCode>('create_submission_code', { p }),
+  /** Super Admin "Act as": a view-only session for another person (act-as Edge Function). */
+  async actAs(target: string): Promise<{ access_token: string; refresh_token: string; full_name: string; roles: string[] }> {
+    const { data, error } = await supabase.functions.invoke('act-as', { body: { target } });
+    if (error) throw await functionError(error, 'act_as_failed');
+    return data as { access_token: string; refresh_token: string; full_name: string; roles: string[] };
+  },
+  endActAs: () => rpc<void>('act_as_end'),
   staffEmailDomains: () => rpc<string[]>('staff_email_domains'),
   updateCode: (id: string, p: Record<string, unknown>) => rpc<unknown>('update_submission_code', { p_id: id, p }),
   replyToGrievance: (id: string, body: string) => rpc<number>('reply_to_grievance', { p_id: id, p_body: body }),

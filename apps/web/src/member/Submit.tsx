@@ -26,7 +26,7 @@ type Draft = OutboxItem['payload'];
 const CODE_RE = /^[A-Z0-9]{2,5}-\d{4}-\d{4}-[A-Z0-9]{4}$/;
 
 export function Submit() {
-  const { profile, userId } = useAuth();
+  const { profile, userId, actingAs } = useAuth();
   const nav = useNavigate();
   const online = useOnline();
   const master = useMasterData();
@@ -224,7 +224,7 @@ export function Submit() {
       {name !== 'Community' || pickCommunity || !draft.community_id ? (
         <div className="sticky bottom-20 mt-6 flex gap-3 bg-canvas/90 py-3 backdrop-blur">
           {name === 'Review'
-            ? <Button size="lg" icon={Send} loading={busy} onClick={submit} className="h-16 text-lg">{online ? 'Send grievance' : 'Save and send later'}</Button>
+            ? <Button size="lg" icon={Send} loading={busy} onClick={submit} disabled={!!actingAs} className="h-16 text-lg">{actingAs ? 'Sending is off while viewing' : online ? 'Send grievance' : 'Save and send later'}</Button>
             : <Button size="lg" iconRight={ArrowRight} loading={busy && name === 'Code'} onClick={next}>{name === 'What should we do?' && !draft.desired_resolution?.trim() && !draft.suggestions?.trim() ? 'Skip' : 'Continue'}</Button>}
         </div>
       ) : null}

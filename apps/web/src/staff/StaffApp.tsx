@@ -6,6 +6,7 @@ import { Dashboard, OfficerHome } from './Dashboard';
 import { GrievanceList } from './Grievances';
 import { Workspace } from './Workspace';
 import { Codes, NewGrievance } from './Codes';
+import { ActAs } from './ActAs';
 import { AuditLog, Categories, Communities, ImportPage, Reports, SettingsPage, Users } from './Admin';
 
 /** Staff workspace (lazy-loaded). Every screen is also guarded by the database; these guards only tidy the UI. */
@@ -33,6 +34,7 @@ export default function StaffApp() {
         <Route path="/admin/import" element={guard(can('import.run'), <ImportPage />)} />
         <Route path="/admin/audit" element={guard(can('audit.view'), <AuditLog />)} />
         <Route path="/admin/settings" element={guard(can('settings.manage'), <SettingsPage />)} />
+        <Route path="/admin/act-as" element={guard(hasRole('super_admin'), <ActAs />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </StaffShell>

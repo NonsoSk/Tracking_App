@@ -5,6 +5,7 @@
 //   /dev/last-link?email=   (the last sign-in link "emailed"; for tests)
 //   /functions/v1/phone-otp (send/verify a registration code; the "text" is kept, not sent)
 //   /dev/last-otp?phone=    (the last code "texted"; for tests)
+//   /functions/v1/act-as    (Super Admin "Act as": a view-only session for another person)
 //   /rest/v1/rpc/<function>   (PostgREST-style RPC, executed as the caller's role)
 //   /rest/v1/<table>          (select/insert/update/delete with eq filters)
 // Every request runs in a transaction with request.jwt.claims + SET ROLE, the
@@ -45,11 +46,11 @@ function userJson(u) {
     user_metadata: u.raw_user_meta_data ?? {}, app_metadata: { provider: 'email' }, created_at: u.created_at,
     confirmed_at: u.created_at, email_confirmed_at: u.created_at };
 }
-function session(u) {
+function session(u, sid = crypto.randomUUID()) {
   const now = Math.floor(Date.now() / 1000);
   const refresh = crypto.randomBytes(24).toString('hex');
-  refreshTokens.set(refresh, u.id);
-  return { access_token: sign({ sub: u.id, role: 'authenticated', aud: 'authenticated', email: u.email, iat: now, exp: now + 3600 }),
+  refreshTokens.set(refresh, { uid: u.id, sid });
+  return { access_token: sign({ sub: u.id, role: 'authenticated', aud: 'authenticated', email: u.email, session_id: sid, iat: now, exp: now + 3600 }),
     token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: refresh, user: userJson(u) };
 }
 
@@ -150,11 +151,11 @@ async function handle(req, res) {
       return send(res, 200, session(rows[0]));
     }
     if (grant === 'refresh_token') {
-      const uid = refreshTokens.get(b.refresh_token);
-      if (!uid) return send(res, 400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
+      const held = refreshTokens.get(b.refresh_token);
+      if (!held) return send(res, 400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
       refreshTokens.delete(b.refresh_token);
-      const { rows } = await pool.query('select * from auth.users where id = $1', [uid]);
-      return send(res, 200, session(rows[0]));
+      const { rows } = await pool.query('select * from auth.users where id = $1', [held.uid]);
+      return send(res, 200, session(rows[0], held.sid));       // same login session, like GoTrue
     }
     return send(res, 400, { msg: 'unsupported grant_type' });
   }
@@ -194,6 +195,24 @@ async function handle(req, res) {
       if (!key) console.error('[otp]', e.message);
       return send(res, key ? 400 : 500, { error: key ?? 'otp_failed' });
     }
+  }
+  // Stand-in for the act-as Edge Function: same database checks and record.
+  if (path === '/functions/v1/act-as' && req.method === 'POST') {
+    const c = claimsFrom(req);
+    if (!c.sub) return send(res, 401, { error: 'not_signed_in' });
+    const b = await readBody(req);
+    let person;
+    try {
+      person = (await asRole(c, (cl) => cl.query('select public.can_act_as($1) as r', [b.target ?? null]))).rows[0].r;
+    } catch (e) {
+      const key = ['act_as_not_allowed', 'act_as_super_admin', 'act_as_no_login', 'account_disabled', 'not_found'].find((k) => e.message.includes(k));
+      return send(res, key ? 403 : 500, { error: key ?? 'act_as_failed' });
+    }
+    const { rows } = await pool.query('select * from auth.users where id = $1', [b.target]);
+    const sid = crypto.randomUUID();
+    await asRole({ role: 'service_role' }, (cl) => cl.query('select public.act_as_record($1, $2, $3)', [sid, c.sub, b.target]));
+    const s = session(rows[0], sid);
+    return send(res, 200, { access_token: s.access_token, refresh_token: s.refresh_token, full_name: person.full_name, roles: person.roles });
   }
   if (path === '/dev/last-otp') {
     const code = sentCodes.get(String(url.searchParams.get('phone') ?? '').trim().replace(/^ /, '+'));

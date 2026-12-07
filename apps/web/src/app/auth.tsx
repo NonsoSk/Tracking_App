@@ -8,6 +8,7 @@ import { pinPassword } from '@/lib/pin';
 import { normalizePhone } from '@/lib/phone';
 import type { Access, Profile } from '@/lib/types';
 import { cacheGet, cachePut, clearUserData } from '@/offline/db';
+import { stopActingAs } from './actAs';
 
 const STAFF_ROLES = ['super_admin', 'officer', 'supervisor', 'cr_staff', 'data_entry', 'viewer'];
 
@@ -30,6 +31,8 @@ interface AuthState {
   hasBoth: boolean;
   mode: 'staff' | 'member';
   switchMode: (m: 'staff' | 'member') => void;
+  /** Set while the Super Admin views the app as this person (view-only). */
+  actingAs: { adminName: string | null; name: string | null } | null;
 }
 
 /**
@@ -130,11 +133,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const signOut = useCallback(async () => {
+    // In "Act as", signing out means going back to the Super Admin, never signing the person out.
+    if (access?.acting_as) { await stopActingAs(userId); return; }
     const uid = userId;
     await supabase.auth.signOut().catch(() => {});
     if (uid) await clearUserData(uid);
     setSession(null); setAccess(null); setProfile(null);
-  }, [userId]);
+  }, [userId, access]);
 
   const value = useMemo<AuthState>(() => ({
     ready, session, userId, access, profile,
@@ -144,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signIn, signUp, signOut, linkError,
     hasBoth: !!access?.roles.some((r) => STAFF_ROLES.includes(r)) && !!access?.roles.includes('community_member'),
     mode, switchMode,
+    actingAs: access?.acting_as ? { adminName: access.acting_as.admin_name, name: profile?.full_name ?? null } : null,
     refresh: async () => { if (userId) await load(userId); },
   }), [ready, session, userId, access, profile, signIn, signUp, signOut, load, linkError, mode, switchMode]);
 
