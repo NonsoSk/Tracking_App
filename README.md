@@ -145,7 +145,8 @@ The source workbooks contain complainant names and phone numbers. **Do not commi
    [`12-update-2026-10-02.sql`](supabase/setup/12-update-2026-10-02.sql), then
    [`13-update-2026-10-03.sql`](supabase/setup/13-update-2026-10-03.sql), then
    [`14-update-2026-12-03.sql`](supabase/setup/14-update-2026-12-03.sql), then
-   [`15-update-2026-12-07.sql`](supabase/setup/15-update-2026-12-07.sql).
+   [`15-update-2026-12-07.sql`](supabase/setup/15-update-2026-12-07.sql), then
+   [`16-update-2026-12-07-demo.sql`](supabase/setup/16-update-2026-12-07-demo.sql).
 2. Authentication → Users → Add user (Auto Confirm) **for yourself only**, then run
    [`01-make-me-super-admin.sql`](supabase/setup/01-make-me-super-admin.sql) with your email.
 3. Deploy `apps/web` on Netlify from this repository ([`netlify.toml`](netlify.toml)) with `VITE_SUPABASE_URL` and
@@ -201,16 +202,15 @@ by commas). From then on, staff accounts can only be created or invited with an 
 Community members sign in with their phone number and PIN. Their optional contact email must be a personal
 address (e.g. Gmail): company addresses are refused for members, and staff cannot switch theirs to a personal one.
 
-### Act as (Super Admin)
+### Act as (Super Admin, for demonstrations and training)
 
-**Administration → Act as**: choose the kind of user (community member, officer, supervisor, CR staff, viewer,
-data entry) and the person, then **Act as** to see the portal exactly as they do. It is **view-only**: the database
-refuses every change in that session (sending, replying, resolving, profile changes), and opening their
-notifications does not mark them read. A red-edged bar shows who you are viewing; **Exit** returns to your own
-account. Start and end are in the audit log. Super Admins cannot be acted as.
-
-Setup: deploy the Edge Function `supabase/functions/act-as/index.ts` as `act-as` (Via editor, paste, Deploy) and
-switch **off** "Verify JWT" in its Details (it checks the caller itself). No secrets are needed.
+**Administration → Act as (demo)**: pick a role (community member, officer, supervisor, CR staff, viewer, data entry)
+and use the portal as that role with your own account. A bar at the bottom lets you **switch role** at any time and
+**Exit demo**. It runs in a sandbox: only demonstration grievances (`DEMO-2026-0001` …) are visible, never real ones
+or real complainants' names; anything sent, resolved or replied to stays in the demo, sends no emails and is not
+counted in real reports, codes or monthly limits. Tick **Add 8 sample grievances** to give lists and dashboards
+something to show, and use **Clear demo data** afterwards. Every switch is in the audit log. No server function is
+needed (the earlier `act-as` Edge Function can be deleted).
 
 ### Email to officers when a grievance is assigned
 

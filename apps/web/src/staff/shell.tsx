@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bell, Eye, ClipboardList, Home, FileSpreadsheet, FilePlus2, Gauge, History, KeyRound, LayoutDashboard, LogOut, Map, MoreHorizontal, Settings,
+  Bell, Presentation, ClipboardList, Home, FileSpreadsheet, FilePlus2, Gauge, History, KeyRound, LayoutDashboard, LogOut, Map, MoreHorizontal, Settings,
   Tags, Upload, Users, WifiOff, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
@@ -17,7 +17,7 @@ import { TabLink } from '@/design/tablink';
 interface NavItem { to: string; label: string; icon: LucideIcon; show: boolean; end?: boolean; badge?: number }
 
 export function StaffShell({ children }: { children: ReactNode }) {
-  const { profile, can, hasRole, signOut, userId, access, hasBoth, switchMode, actingAs } = useAuth();
+  const { profile, can, hasRole, signOut, userId, access, hasBoth, switchMode, demo } = useAuth();
   const navTo = useNavigate();
   const toMember = () => { switchMode('member'); navTo('/', { replace: true }); };
   const online = useOnline();
@@ -45,7 +45,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
     { to: '/admin/import', label: 'Data import', icon: Upload, show: can('import.run') },
     { to: '/admin/audit', label: 'Audit log', icon: History, show: can('audit.view') },
     { to: '/admin/settings', label: 'Settings', icon: Settings, show: can('settings.manage') },
-    { to: '/admin/act-as', label: 'Act as', icon: Eye, show: hasRole('super_admin') && !actingAs },
+    { to: '/admin/act-as', label: 'Act as (demo)', icon: Presentation, show: hasRole('super_admin') && !!access?.can_demo && !demo },
   ].filter((i) => i.show);
 
   // Phone: four main tabs + More (everything else in a sheet).

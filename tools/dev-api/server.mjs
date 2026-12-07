@@ -5,7 +5,6 @@
 //   /dev/last-link?email=   (the last sign-in link "emailed"; for tests)
 //   /functions/v1/phone-otp (send/verify a registration code; the "text" is kept, not sent)
 //   /dev/last-otp?phone=    (the last code "texted"; for tests)
-//   /functions/v1/act-as    (Super Admin "Act as": a view-only session for another person)
 //   /rest/v1/rpc/<function>   (PostgREST-style RPC, executed as the caller's role)
 //   /rest/v1/<table>          (select/insert/update/delete with eq filters)
 // Every request runs in a transaction with request.jwt.claims + SET ROLE, the
@@ -195,24 +194,6 @@ async function handle(req, res) {
       if (!key) console.error('[otp]', e.message);
       return send(res, key ? 400 : 500, { error: key ?? 'otp_failed' });
     }
-  }
-  // Stand-in for the act-as Edge Function: same database checks and record.
-  if (path === '/functions/v1/act-as' && req.method === 'POST') {
-    const c = claimsFrom(req);
-    if (!c.sub) return send(res, 401, { error: 'not_signed_in' });
-    const b = await readBody(req);
-    let person;
-    try {
-      person = (await asRole(c, (cl) => cl.query('select public.can_act_as($1) as r', [b.target ?? null]))).rows[0].r;
-    } catch (e) {
-      const key = ['act_as_not_allowed', 'act_as_super_admin', 'act_as_no_login', 'account_disabled', 'not_found'].find((k) => e.message.includes(k));
-      return send(res, key ? 403 : 500, { error: key ?? 'act_as_failed' });
-    }
-    const { rows } = await pool.query('select * from auth.users where id = $1', [b.target]);
-    const sid = crypto.randomUUID();
-    await asRole({ role: 'service_role' }, (cl) => cl.query('select public.act_as_record($1, $2, $3)', [sid, c.sub, b.target]));
-    const s = session(rows[0], sid);
-    return send(res, 200, { access_token: s.access_token, refresh_token: s.refresh_token, full_name: person.full_name, roles: person.roles });
   }
   if (path === '/dev/last-otp') {
     const code = sentCodes.get(String(url.searchParams.get('phone') ?? '').trim().replace(/^ /, '+'));

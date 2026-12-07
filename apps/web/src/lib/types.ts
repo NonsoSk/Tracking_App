@@ -17,8 +17,10 @@ export interface Access {
   is_active: boolean;
   roles: string[];
   permissions: string[];
-  /** set while the Super Admin views the app as this person ("Act as", view-only) */
-  acting_as?: { admin_name: string | null; started_at: string } | null;
+  /** the Super Admin may switch roles for demonstrations */
+  can_demo?: boolean;
+  /** set while the Super Admin is acting as a role (demonstration sandbox) */
+  demo?: { role: string; started_at: string; grievances: number } | null;
 }
 
 export interface Profile {

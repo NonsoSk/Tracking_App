@@ -39,9 +39,6 @@ verify_enabled = true
 [functions.whatsapp-webhook]
 verify_jwt = false               # Meta can't send a Supabase JWT; the HMAC signature is verified instead
 
-[functions.act-as]
-verify_jwt = false               # the caller's login is checked inside (can_act_as)
-
 [functions.phone-otp]
 verify_jwt = false               # used before the member has an account; limits are enforced in the database
 

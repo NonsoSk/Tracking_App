@@ -1,41 +1,37 @@
-import { supabase } from '@/lib/supabase';
 import { api } from '@/lib/api';
 import { clearUserData } from '@/offline/db';
 
 /**
- * "Act as" (Super Admin, view-only). The Super Admin's own login is kept in
- * this browser tab while they view the app as someone else, and restored when
- * they exit. The other person's session is view-only in the database.
+ * "Act as" for demonstrations: the Super Admin switches to a role and uses the
+ * app as that role, inside a sandbox of demonstration grievances (the database
+ * decides what each role may see and do). The page reloads after every switch,
+ * so every screen starts fresh for the new role.
  */
-const RETURN_KEY = 'ipl.actAs.return';
+export const DEMO_ROLES: { value: string; label: string; hint: string }[] = [
+  { value: 'community_member', label: 'Community member', hint: 'Send a grievance, follow it, reply and accept the resolution' },
+  { value: 'officer', label: 'Officer in Charge', hint: 'Work on grievances, message the complainant, resolve' },
+  { value: 'supervisor', label: 'Supervisor', hint: 'Oversee every community, assign work, reports' },
+  { value: 'cr_staff', label: 'Community Relations Staff', hint: 'Follow and update grievances for their communities' },
+  { value: 'viewer', label: 'Viewer (community leader)', hint: 'Follow progress, without complainants’ names' },
+  { value: 'data_entry', label: 'Data Entry Officer', hint: 'Enter paper grievance forms' },
+];
+export const demoRoleLabel = (r: string | null | undefined) => DEMO_ROLES.find((x) => x.value === r)?.label ?? r ?? '';
 
-export async function startActingAs(targetId: string): Promise<void> {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) throw new Error('not_signed_in');
-  const t = await api.actAs(targetId);
-  try {
-    sessionStorage.setItem(RETURN_KEY, JSON.stringify({ access_token: data.session.access_token, refresh_token: data.session.refresh_token }));
-  } catch { /* private mode: exiting will ask the Super Admin to sign in again */ }
-  const { error } = await supabase.auth.setSession({ access_token: t.access_token, refresh_token: t.refresh_token });
-  if (error) {
-    await supabase.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
-    throw error;
-  }
-  try { localStorage.setItem('ipl.mode', t.roles.some((r) => r !== 'community_member') ? 'staff' : 'member'); } catch { /* ignore */ }
+function modeFor(role: string) {
+  try { localStorage.setItem('ipl.mode', role === 'community_member' ? 'member' : 'staff'); } catch { /* private mode */ }
+}
+
+export async function switchDemoRole(role: string, userId: string | null, opts: { samples?: boolean } = {}): Promise<void> {
+  await api.demoStart(role);
+  if (opts.samples) await api.demoAddSamples();
+  if (userId) await clearUserData(userId).catch(() => {});   // cached screens belong to the previous role
+  modeFor(role);
   window.location.assign('/');
 }
 
-/** Leave "Act as": close the view-only session (only this one; the person stays signed in elsewhere) and go back. */
-export async function stopActingAs(viewedUserId: string | null): Promise<void> {
-  await api.endActAs().catch(() => {});
-  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-  if (viewedUserId) await clearUserData(viewedUserId).catch(() => {});
-  let saved: { access_token: string; refresh_token: string } | null = null;
-  try { saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? 'null'); sessionStorage.removeItem(RETURN_KEY); } catch { saved = null; }
-  try { localStorage.setItem('ipl.mode', 'staff'); } catch { /* ignore */ }
-  if (saved) {
-    const { error } = await supabase.auth.setSession(saved);
-    if (!error) { window.location.assign('/admin/act-as'); return; }
-  }
-  window.location.assign('/signin');
+export async function stopDemo(userId: string | null, goTo = '/admin/act-as'): Promise<void> {
+  await api.demoStop();
+  if (userId) await clearUserData(userId).catch(() => {});
+  modeFor('super_admin');
+  window.location.assign(goTo);
 }
