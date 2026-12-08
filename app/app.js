@@ -654,7 +654,18 @@
       <p class="small muted">Everything stays in sync because it all saves to your Claude account. The phone icon is a shortcut to the same page; the Claude phone apps can't install it as a separate app.</p></section>`;
   }
 
+  // A redraw can make a focused field fire "change" while it is being removed; that nested
+  // redraw is deferred until the current one finishes instead of running inside it.
+  let rendering = false, renderAgain = false;
   function render() {
+    if (rendering) { renderAgain = true; return; }
+    rendering = true;
+    try { renderNow(); } finally {
+      rendering = false;
+      if (renderAgain) { renderAgain = false; setTimeout(() => { const y = window.scrollY; render(); window.scrollTo(0, y); }, 0); }
+    }
+  }
+  function renderNow() {
     renderTabs();
     const views = { training: () => L.vTraining(), today: vToday, roadmap: vRoadmap, projects: vProjects, admissions: vAdmissions, mentors: vMentors, finder: vFinder, messages: vMessages, studies: vStudies, progress: vProgress, settings: vSettings };
     $("#view").innerHTML = `<div class="view-in">${(views[ui.tab] || vToday)()}</div>`;
@@ -687,7 +698,7 @@
   function drawerBody() {
     const d = ui.drawer;
     if (d.kind === "contact") return contactForm(d.id === "new" ? (d.prefill || {}) : PR()[d.id] || {});
-    if (d.kind === "phrase") return phraseForm(d.id === "new" ? {} : R().phrases[d.id] || {});
+    if (d.kind === "phrase") return phraseForm(d.id === "new" ? (d.prefill || {}) : R().phrases[d.id] || {});
     if (d.kind === "addmat") return L.addMaterialForm(d.prefill || {});
     if (d.kind === "programme") return programmeForm();
     return "";

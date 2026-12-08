@@ -40,6 +40,15 @@
       return t || null;
     }
     const verRec = (m) => (m.versions || [])[m.current || 0] || null;
+    // The page range a block uses: your edit first, then the plan's numbers, then its "7–12" label.
+    function rangeOf(m, b) {
+      const o = (m.blockPages || {})[b.id];
+      if (o && o.from) return { from: Number(o.from), to: Number(o.to || o.from) };
+      if (b.from) return { from: Number(b.from), to: Number(b.to || b.from) };
+      const mm = String(b.pages || "").match(/(\d+)\s*[–-]\s*(\d+)/) || String(b.pages || "").match(/(\d+)/);
+      return mm ? { from: Number(mm[1]), to: Number(mm[2] || mm[1]) } : { from: 1, to: 1 };
+    }
+    const rangeLabel = (m, b) => { const r = rangeOf(m, b); return r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`; };
     const PROG = { unicorn: "Unicorn course", personal: "Personal programme", miva: "Miva", other: "Other" };
 
     // ---------------- device storage (IndexedDB) ----------------
@@ -399,17 +408,17 @@
       return null;
     }
     function readerLesson(m, b, pg) {
-      const pages = pg ? pg.pages.filter((p) => p.n >= b.from && p.n <= b.to) : [];
+      const rl = rangeLabel(m, b);
       return {
-        generated: "reader", outcome: `Read ${pg ? pg.unit : "pages"} ${b.pages} and explain the main idea in your own words.`,
-        explain: pages.map((p) => ({ t: p.text.slice(0, 1600) + (p.text.length > 1600 ? " …" : ""), src: "material", cite: `${pg.unit} ${p.n}` })),
-        guided: { q: `In 3 sentences, what is the main idea of ${pg ? pg.unit : "pages"} ${b.pages}?`, hints: ["Look at the headings first.", "What problem do these pages solve?"], solution: "No automatic answer key: compare with the pages, or ask the live tutor to review it.", rubric: null },
+        generated: "reader", outcome: `Read ${pg ? pg.unit : "pages"} ${rl} in full (step 1) and explain the main idea in your own words.`,
+        explain: [],
+        guided: { q: `In 3 sentences, what is the main idea of ${pg ? pg.unit : "pages"} ${rl}?`, hints: ["Look at the headings first.", "What problem do these pages solve?"], solution: "No automatic answer key: compare with the pages, or ask the live tutor to review it.", rubric: null },
         fresh: { q: "Write one question these pages answer, then answer it without looking.", hints: [], solution: "Self-check against the pages.", rubric: null },
-        recall: [], concepts: suggestConcepts(m, b, pg).map((x) => x.c), pending: `Summarise ${pg ? pg.unit : "pages"} ${b.pages} in 3 sentences.`,
+        recall: [], concepts: suggestConcepts(m, b, pg).map((x) => x.c), pending: `Summarise ${pg ? pg.unit : "pages"} ${rl} in 3 sentences.`,
       };
     }
     function suggestConcepts(m, b, pg) {
-      const text = (b.title + " " + (pg ? pg.pages.filter((p) => p.n >= b.from && p.n <= b.to).map((p) => p.text.slice(0, 2000)).join(" ") : "")).toLowerCase();
+      const text = (b.title + " " + (pg ? pg.pages.filter((p) => p.n >= rangeOf(m, b).from && p.n <= rangeOf(m, b).to).map((p) => p.text.slice(0, 2000)).join(" ") : "")).toLowerCase();
       return Object.entries(CONCEPTS).map(([c, x]) => ({ c, hits: x.kw.filter((k) => text.includes(k)).length })).filter((x) => x.hits > 0).sort((a, z) => z.hits - a.hits).slice(0, 3);
     }
     const PROFILE = "The learner is a beginner in Python, comfortable with Excel, SQL and practical data analysis, and is building an intent classifier for Ẹhugbo (Afikpo), a dialect of Igbo. Use simple, precise English. Define each technical term when it first appears.";
@@ -428,8 +437,8 @@ Return JSON only, exactly: {"outcome":str,"mins":int,"hook":{"q":str,"a":str},"e
 Allowed research references:
 ${refs}
 
-BLOCK: ${b.title} (${pg.unit} ${b.pages}), about ${b.mins} minutes.
-PAGES:${pageTextFor(pg, b.from, b.to)}`;
+BLOCK: ${b.title} (${pg.unit} ${rangeLabel(m, b)}), about ${b.mins} minutes.
+PAGES:${pageTextFor(pg, rangeOf(m, b).from, rangeOf(m, b).to)}`;
     }
     function cleanLesson(x, m, b, pg) {
       const s = (v) => (typeof v === "string" ? v : "");
@@ -574,6 +583,31 @@ Return JSON only: {"verdict":"correct"|"partial"|"incorrect"|"ambiguous","right"
       const v = ["correct", "partial", "incorrect", "ambiguous"].includes(x && x.verdict) ? x.verdict : "ambiguous";
       return { verdict: v, right: Array.isArray(x.right) ? x.right.map(String) : [], mistake: String(x.mistake || ""), clarify: String(x.clarify || (v === "ambiguous" ? "Could you say a bit more about your final answer?" : "")), retry: String(x.retry || ""), feedback: String(x.feedback || "") };
     }
+    // When the checker still can't tell what you meant, say what the question is asking instead of repeating itself.
+    function guideFor(r) {
+      if (!r) return "Answer the question directly, in one sentence.";
+      if (r.type === "target") return "The question asks which column the model outputs for that row. The choices are the Ẹhugbo wording, the English meaning, or the intent label (such as asking_price). Answer with one of those, for example: “It outputs the intent label …”. A new Ẹhugbo phrase doesn't answer this question, but you can save it to your phrases below.";
+      if (r.type === "knn") return "Name the three nearest recordings by letter (for example C, D, E), with their distances, and the label they vote for.";
+      if (r.type === "numeric") return "Write the single number you get, with your working.";
+      if (r.type === "keywords") return `Include ${(r.names || ["each part"]).join(" and ")}.`;
+      return "Answer the question directly, in one sentence.";
+    }
+    // Spot an answer that is really a new Ẹhugbo phrase (e.g. “imeri ega la | meaning: How are you”), so it isn't lost.
+    function phraseOf(text, ambiguous, rubric) {
+      const t = String(text || "").trim();
+      if (!t) return null;
+      if (/\|/.test(t) || /meaning\s*[:=]/i.test(t)) {
+        const parts = t.split("|").map((x) => x.trim()).filter(Boolean);
+        const original = (parts[0] || "").replace(/^\s*\d+[.)]\s*/, "").replace(/^(phrase|ẹhugbo|ehugbo)\s*[:=]\s*/i, "").trim();
+        const mm = t.match(/meaning\s*[:=]\s*["“']?([^"”'|]+)["”']?/i);
+        const ctxt = parts.slice(1).filter((x) => !/meaning\s*[:=]/i.test(x)).join(" | ");
+        return original && original.length < 80 ? { original, meaning: mm ? mm[1].trim() : "", context: ctxt } : null;
+      }
+      const kw = rubric ? [...(rubric.target || []), ...(rubric.input || []), ...(rubric.all || []).flat(), "label", "intent", "column", "english", "meaning", "predict", "output"] : [];
+      if (ambiguous && words(t) <= 6 && !kw.some((k) => t.toLowerCase().includes(k)) && !/\d/.test(t)) return { original: t, meaning: "", context: "" };
+      return null;
+    }
+    const VERDICT_LABEL = { correct: "Correct", partial: "Partly right", incorrect: "Not yet", ambiguous: "Needs a clarification" };
     async function checkAnswer(m, b, ex) {
       const L = lessonFor(m, b) || readerFromCache(m, b);
       if (!L || !L[ex]) return;
@@ -598,14 +632,23 @@ Return JSON only: {"verdict":"correct"|"partial"|"incorrect"|"ambiguous","right"
         ui.busy = null;
       } else if (local) { res = local; A.by = "built-in checker"; }
       else { A.status = "pending"; A.note = `Saved. There's no automatic answer key for this exercise, and ${lower(st.reason).replace(/\.$/, "")}. Compare with the solution when you're ready, or check later with the live tutor.`; saveT(m.id, b.id); rerender(); return; }
+      const prevMarked = t.attempts.filter((a) => a.ex === ex && a.id !== A.id && a.status === "marked").slice(-1)[0];
+      if (res.verdict === "ambiguous" && prevMarked && prevMarked.verdict === "ambiguous") res = Object.assign({}, res, { clarify: guideFor(E.rubric), escalated: true });
+      res.same = !!prevMarked && prevMarked.verdict === res.verdict && String(prevMarked.mistake || prevMarked.clarify || "") === String(res.mistake || res.clarify || "");
+      res.n = t.attempts.filter((a) => a.ex === ex).indexOf(A) + 1;
+      const clar = ((t.clarifyAns || {})[ex] || "").trim();
+      res.phrase = phraseOf(clar && res.verdict === "ambiguous" ? clar : String((t.draft || {})[ex] || ""), res.verdict === "ambiguous", E.rubric) || (clar ? phraseOf(clar, true, E.rubric) : null);
       Object.assign(A, res, { status: "marked" });
+      ui.flash = A.id;
+      setTimeout(() => { if (ui.flash === A.id) ui.flash = null; }, 6000);
       A.independent = ex === "fresh" && res.verdict === "correct" && !A.hintsUsed && !A.solutionSeen && !(t.chatHints || {})[ex];
       if (res.verdict === "ambiguous") { t.clarify = Object.assign({}, t.clarify, { [ex]: res.clarify }); }
       else { if (t.clarify) delete t.clarify[ex]; if (t.clarifyAns) delete t.clarifyAns[ex]; }
       if (res.mistake && res.verdict !== "correct") t.misconceptions = [...(t.misconceptions || []), { d: today(), text: res.mistake.slice(0, 300) }].slice(-10);
       t.last = today();
       markActivity(); ctx.saveProgress(); saveT(m.id, b.id); rerender();
-      const el = document.getElementById(`ex-${ex}`); if (el) el.scrollIntoView({ block: "center" });
+      showToast(`Checked (attempt ${A.n}): ${VERDICT_LABEL[A.verdict] || "saved"}${A.same ? ", same as last time" : ""}`);
+      const el = document.querySelector(`#ex-${ex} .attempt`); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
     }
     function readerFromCache(m, b) { const v = verRec(m); const pg = v && pagesCache[v.fileId]; return pg ? readerLesson(m, b, pg) : null; }
     function exerciseDone(t, ex) { return !!t && (t.attempts.some((a) => a.ex === ex && a.verdict === "correct") || !!(t.solution || {})[ex]); }
@@ -693,7 +736,7 @@ Return JSON only: {"verdict":"correct"|"partial"|"incorrect"|"ambiguous","right"
     async function liveReply(m, b, L, t, q, ex) {
       const v = verRec(m);
       const pg = v ? await loadPages(v.fileId) : null;
-      const pages = pg ? pageTextFor(pg, b.from, b.to, 24000) : "";
+      const pages = pg ? pageTextFor(pg, rangeOf(m, b).from, rangeOf(m, b).to, 24000) : "";
       const E = L && L[ex];
       const turns = t.turns.filter((x) => !x.pending).slice(-7, -1).map((x) => ({ role: x.role === "user" ? "user" : "assistant", content: x.text }));
       const rules = `You are a patient tutor inside a study app. ${PROFILE}
@@ -805,7 +848,8 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
             ver.changedPages = changed;
             m.stale = {};
             for (const b of blocksOf(m)) {
-              if (b.from && changed.some((p) => p >= b.from && p <= b.to)) m.stale[b.id] = true;
+              const rg = rangeOf(m, b);
+              if (changed.some((p) => p >= rg.from && p <= rg.to)) m.stale[b.id] = true;
               else { const old = await IDB.get("lessons", `${m.id}|${m.current - 1}|${b.id}`); if (old) { lessonCache[`${m.id}|${m.current}|${b.id}`] = old; await IDB.put("lessons", `${m.id}|${m.current}|${b.id}`, old); } }
             }
             for (const b of blocksOf(m)) { const old = await IDB.get("lessons", `${m.id}|${m.current - 1}|${b.id}`); if (old) lessonCache[`${m.id}|${m.current - 1}|${b.id}`] = old; }
@@ -1141,6 +1185,33 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
           <div class="actions">${ui.confirm === "archive:" + m.id ? `<span class="confirm">Archive this material? It stays searchable and restorable. <button type="button" class="btn sm danger" data-act="archive-material" data-m="${esc(m.id)}">Archive</button><button type="button" class="btn sm ghost" data-act="cancel-confirm">Keep</button></span>` : `<button type="button" class="btn sm ghost" data-act="ask-archive-material" data-m="${esc(m.id)}">Archive…</button>`}</div></section>`;
     }
 
+    // ---------------- step 1: exactly what the material says ----------------
+    const pageImgs = {};
+    function materialStep(m, b, v, pg) {
+      const r = rangeOf(m, b);
+      const editor = `<div class="range-edit small"><span>Pages used for this block:</span>
+          <input type="number" min="1" class="sm-input" data-brange="${esc(m.id)}|${esc(b.id)}|from" value="${r.from}" aria-label="From page">
+          <span>to</span><input type="number" min="1" class="sm-input" data-brange="${esc(m.id)}|${esc(b.id)}|to" value="${r.to}" aria-label="To page">
+          ${(m.blockPages || {})[b.id] ? `<span class="muted">(your edit)</span>` : m.seed && !v ? `<span class="muted">(estimated range from the agreed plan)</span>` : ""}</div>`;
+      const fixes = mats().filter((x) => x.parent === m.id && x.kind === "correction");
+      if (!v) return `<p>${m.seed ? "The source PDF for this material isn't attached yet, so its exact text can't be shown here." : "No file is attached to this material."} Attach it to read the instructor's own words before the lesson.</p>
+        <div class="actions"><button type="button" class="btn primary sm" data-act="attach-source" data-m="${esc(m.id)}">Attach source PDF</button></div>
+        <p class="small muted">Until then, everything below is the tutor's own explanation, not the instructor's text.</p>${editor}`;
+      if (!pg) { ensurePages(v.fileId); return `<p class="muted">Loading the material…</p>`; }
+      const pages = pg.pages.filter((p) => p.n >= r.from && p.n <= r.to);
+      if (!pages.length) return `<p>No ${esc(pg.unit)}s ${r.from}–${r.to} in this file (it has ${pg.pages.length}). Correct the range below.</p>${editor}`;
+      const isPdf = pg.unit === "PDF page";
+      return `<p class="small muted">Read this first. It is the text exactly as extracted from <b>${esc(v.name)}</b>, ${esc(pg.unit)}s ${r.from}–${r.to}, before any explanation.${isPdf ? " Figures, equations and code layout may not survive text extraction: use “Show the page as it looks” to see the original page." : ""}</p>
+        ${fixes.length ? `<p class="small warn-note">A correction is attached to this material: ${fixes.map((f) => `<button type="button" class="linkish" data-act="open-material" data-m="${esc(f.id)}">${esc(f.title)}</button>`).join(", ")}. Read it alongside these pages.</p>` : ""}
+        ${pages.map((p) => { const key = `${v.fileId}:${p.n}`; return `<section class="verbatim-page" id="mp-${p.n}"><p class="eyebrow">${esc(pg.unit)} ${p.n}${p.printed != null ? ` · printed page ${p.printed}` : ""}${p.override ? ` · ${esc(p.override)}` : ""}</p>
+          ${p.flags.includes("image-only") || p.flags.includes("unreadable") ? `<p class="small warn-note">This page has no readable text (it may be a scan or an image). Use “Show the page as it looks”, or fix its text under “What was read”.</p>` : ""}
+          ${p.flags.includes("symbols-lost") ? `<p class="small warn-note">Some symbols or equations on this page lost their formatting in extraction. Check the page as it looks.</p>` : ""}
+          <div class="verbatim" lang="en">${esc(p.text)}</div>
+          ${isPdf ? (pageImgs[key] ? `<img class="page-img" src="${pageImgs[key]}" alt="${esc(pg.unit)} ${p.n} as it looks in the original">` : `<button type="button" class="btn sm" data-act="page-img" data-m="${esc(m.id)}" data-n="${p.n}"${ui.busy === "img:" + key ? " disabled" : ""}>${ui.busy === "img:" + key ? "Drawing the page…" : "Show the page as it looks"}</button>`) : ""}</section>`; }).join("")}
+        ${editor}
+        <div class="actions"><button type="button" class="btn sm ghost" data-act="open-original" data-m="${esc(m.id)}" data-page="${r.from}">Open the original file at page ${r.from}</button></div>`;
+    }
+
     // ---------------- the lesson player ----------------
     function lessonPage(m, b) {
       const v = verRec(m);
@@ -1153,7 +1224,7 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
       const st = liveState(m);
       const day = (m.days || []).find((d) => d.d === b.day);
       const prep = prepFor(m, b);
-      const cite = v ? `${v.unit === "PDF page" ? "PDF pp." : esc(v.unit) + "s"} ${esc(b.pages)}` : `pp. ${esc(b.pages)} (estimate: no source PDF attached)`;
+      const cite = v ? `${v.unit === "PDF page" ? "PDF pp." : esc(v.unit) + "s"} ${esc(rangeLabel(m, b))}` : `pp. ${esc(rangeLabel(m, b))} (estimate: no source PDF attached)`;
       const srcNote = !L ? "" : L.generated === "authored" || L.generated === "authored-outline" ? "Written by the tutor for this material (not the instructor's text)." : L.generated === "ai" ? `Generated by Claude from ${cite} on ${esc(String(L.at).slice(0, 10))}; cached.` : "Reader lesson: the pages themselves, with self-check practice.";
       const busyGen = ui.busy === `gen:${m.id}:${b.id}`;
       const step = (n, title, body, open) => body ? `<details class="step"${open ? " open" : ""}><summary><span class="sn">${n}</span> ${title}</summary><div class="step-body">${body}</div></details>` : "";
@@ -1161,7 +1232,7 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
       const srcBadge = (e) => e.src === "material" ? `<span class="src mat">From the material${e.cite ? " · " + esc(e.cite) : ""}</span>` : `<span class="src tut">Tutor's addition</span>`;
       const py = L.python;
       const ehs = L.ehugbo;
-      return `<div class="toolbar"><button type="button" class="btn sm ghost" data-act="close-lesson">← ${esc(m.title)}</button>${v ? `<button type="button" class="btn sm ghost" data-act="open-original" data-m="${esc(m.id)}" data-page="${b.from || ""}">Open original at ${esc(String(b.from || ""))}</button>` : ""}</div>
+      return `<div class="toolbar"><button type="button" class="btn sm ghost" data-act="close-lesson">← ${esc(m.title)}</button>${v ? `<button type="button" class="btn sm ghost" data-act="open-original" data-m="${esc(m.id)}" data-page="${rangeOf(m, b).from}">Open original at page ${rangeOf(m, b).from}</button>` : ""}</div>
         <header class="panel lhead"><p class="eyebrow">${esc(m.title)} · ${blockLabel(m, b)} · ${cite}</p><h1 class="mtitle">${esc(b.title)}</h1>
           <p class="small muted">${srcNote}${v && v.unit === "PDF page" ? " Page numbers are PDF page numbers." : ""}</p>
           ${older ? `<p class="small warn-note">This lesson was generated from version ${older.fromVersion}. ${(m.stale || {})[b.id] ? "Pages in this block changed in the current version." : ""} Regenerate when you're ready; your attempts are kept either way.</p>` : ""}
@@ -1169,24 +1240,25 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
           ${ui.consentFor === m.id ? consentPanel(m) : ""}
           <details class="outline"><summary class="small"><b>Day ${b.day} outline</b> (${day ? day.blocks.length : 0} blocks${day ? ", about " + minsLabel(dayMins(day)) : ""})</summary><ol class="blocks">${(day ? day.blocks : []).map((x) => `<li class="${x.id === b.id ? "resume" : blockIsDone(m, Object.assign({ day: b.day }, x)) ? "done" : ""}">${x.id === b.id ? esc(x.title) + " (current)" : `<button type="button" class="linkish" data-act="open-lesson" data-m="${esc(m.id)}" data-b="${esc(x.id)}">${esc(x.title)}</button>`} <span class="muted small">${x.mins} min</span></li>`).join("")}</ol></details>
           ${prep.length ? `<div class="prep small"><b>Preparation first (new prerequisite):</b> ${prep.map((p) => esc(p.prep)).join(" ")}</div>` : ""}</header>
-        ${step(1, "Outcome and time", `<p><b>${esc(L.outcome)}</b></p>`, true)}
-        ${L.hook ? step(2, "Start with a question", `<p>${esc(L.hook.q)}</p><label class="field"><span>Your prediction</span><input data-tdraft="${esc(m.id)}|${esc(b.id)}|hook" value="${esc(((t || {}).draft || {}).hook || "")}" placeholder="Make a guess first"></label>
+        ${step(1, "Read the material", materialStep(m, b, v, pg), true)}
+        ${step(2, "Outcome and time", `<p><b>${esc(L.outcome)}</b></p>`, true)}
+        ${L.hook ? step(3, "Start with a question", `<p>${esc(L.hook.q)}</p><label class="field"><span>Your prediction</span><input data-tdraft="${esc(m.id)}|${esc(b.id)}|hook" value="${esc(((t || {}).draft || {}).hook || "")}" placeholder="Make a guess first"></label>
             ${t && (t.revealed || {}).hook ? `<p class="reveal">${esc(L.hook.a)}</p>` : `<button type="button" class="btn sm" data-act="reveal" data-m="${esc(m.id)}" data-b="${esc(b.id)}" data-k="hook">Reveal</button>`}`, true) : ""}
-        ${step(3, "The idea in plain words", `${(L.explain || []).map((e) => `<p>${srcBadge(e)}<br>${esc(e.t)}</p>`).join("")}${(L.terms || []).length ? `<dl class="terms">${L.terms.map((x) => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>` : ""}
-            ${L.data ? `<table class="mini"><caption class="muted small">${esc(L.dataNote || "")}</caption><thead><tr><th>Recording</th><th>Seconds</th><th>Label</th></tr></thead><tbody>${L.data.map((r) => `<tr><td>${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table>` : ""}`, true)}
-        ${L.worked ? `<details class="step worked-step"><summary><span class="sn">4</span> Worked example (expand)</summary><div class="step-body"><p><b>Inputs:</b> ${esc(L.worked.inputs)}</p><ol>${(L.worked.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol><p><b>Result:</b> ${esc(L.worked.result)}</p><p class="small">${esc(L.worked.meaning || "")}</p>${L.worked.cite ? `<p class="small muted">${esc(L.worked.cite)}</p>` : ""}</div></details>` : ""}
-        ${py ? step(5, "The Python", `<pre class="code"><code>${esc(py.code)}</code></pre><div class="actions"><button type="button" class="btn sm" data-copy="${esc(py.code)}">Copy for Colab</button>${link("https://colab.research.google.com/", "Open Colab ↗")}</div>
+        ${(L.explain || []).length || (L.terms || []).length || L.data ? step(4, "The idea in plain words", `${(L.explain || []).map((e) => `<p>${srcBadge(e)}<br>${esc(e.t)}</p>`).join("")}${(L.terms || []).length ? `<dl class="terms">${L.terms.map((x) => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>` : ""}
+            ${L.data ? `<table class="mini"><caption class="muted small">${esc(L.dataNote || "")}</caption><thead><tr><th>Recording</th><th>Seconds</th><th>Label</th></tr></thead><tbody>${L.data.map((r) => `<tr><td>${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table>` : ""}`, true) : ""}
+        ${L.worked ? `<details class="step worked-step"><summary><span class="sn">5</span> Worked example (expand)</summary><div class="step-body"><p><b>Inputs:</b> ${esc(L.worked.inputs)}</p><ol>${(L.worked.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol><p><b>Result:</b> ${esc(L.worked.result)}</p><p class="small">${esc(L.worked.meaning || "")}</p>${L.worked.cite ? `<p class="small muted">${esc(L.worked.cite)}</p>` : ""}</div></details>` : ""}
+        ${py ? step(6, "The Python", `<pre class="code"><code>${esc(py.code)}</code></pre><div class="actions"><button type="button" class="btn sm" data-copy="${esc(py.code)}">Copy for Colab</button>${link("https://colab.research.google.com/", "Open Colab ↗")}</div>
             ${py.expected ? `<p class="small"><b>Expected output</b> <span class="muted">(not run here; this app has no Python)</span></p><pre class="code">${esc(py.expected)}</pre>` : ""}
             ${(py.lines || []).length ? `<dl class="terms code-lines">${py.lines.map((l) => `<dt><code>${esc(l[0])}</code></dt><dd>${esc(l[1])}</dd>`).join("")}</dl>` : ""}
             ${py.predict ? `<p><b>Predict the output:</b> ${esc(py.predict.q)} ${t && (t.revealed || {}).predict ? `<span class="reveal-inline">${esc(py.predict.a)}</span>` : `<button type="button" class="btn sm" data-act="reveal" data-m="${esc(m.id)}" data-b="${esc(b.id)}" data-k="predict">Reveal</button>`}</p>` : ""}
             ${py.change ? `<p><b>Change one thing:</b> ${esc(py.change.q)} ${t && (t.revealed || {}).change ? `<span class="reveal-inline">${esc(py.change.a)}</span>` : `<button type="button" class="btn sm" data-act="reveal" data-m="${esc(m.id)}" data-b="${esc(b.id)}" data-k="change">Reveal</button>`}</p>` : ""}
             <label class="field"><span>Paste what Colab printed (or the error)</span><textarea rows="2" data-tdraft="${esc(m.id)}|${esc(b.id)}|colab">${esc(((t || {}).draft || {}).colab || "")}</textarea></label>
             ${t && t.draft && t.draft.colab && py.expected ? `<p class="small">${t.draft.colab.trim() === py.expected.trim() ? "✓ Matches the expected output (you ran it in Colab)." : /error|traceback/i.test(t.draft.colab) ? "That's an error: ask the tutor below with “Explain this line”, or paste it into your question." : "Different from the expected output. Check which value you changed, or ask the tutor."}</p>` : ""}`, false) : ""}
-        ${ehs ? step(6, "Your Ẹhugbo project", `<dl class="terms"><dt>Where it appears</dt><dd>${esc(ehs.where)}</dd><dt>Now or later</dt><dd>${esc(ehs.when)}</dd><dt>Small task</dt><dd>${esc(ehs.task)}</dd><dt>Evidence you understood</dt><dd>${esc(ehs.evidence)}</dd></dl>${ehs.indirect ? `<p class="small muted">This connection is indirect.</p>` : ""}`, false) : ""}
-        ${step(7, "Previous research", (L.research || []).length ? L.research.map((r) => { const s = RS.SOURCES.find((x) => x.id === r.id); return `<div class="research"><p><b>${s ? link(s.url, r.title || s.t) : esc(r.title)}</b> <span class="pill">${esc(r.status || "reference verified")}</span></p>${r.tried ? `<p class="small"><b>What they tried:</b> ${esc(r.tried)}</p>` : ""}${r.worked ? `<p class="small"><b>What worked:</b> ${esc(r.worked)}</p>` : ""}${r.limitation ? `<p class="small"><b>Documented limitation:</b> ${esc(r.limitation)}</p>` : ""}<p class="small"><b>For your experiment:</b> ${esc(r.implication)}</p></div>`; }).join("") : `<p class="small muted">No directly related verified study is stored for this block, so none is shown rather than inventing one.</p>`, false)}
-        ${step(8, "Practice and feedback", exerciseHtml(m, b, L, "guided") + (L.fresh ? (exerciseDone(t, "guided") ? exerciseHtml(m, b, L, "fresh") : `<p class="small muted">A fresh problem to solve on your own unlocks after the guided exercise.</p>`) : ""), true)}
+        ${ehs ? step(7, "Your Ẹhugbo project", `<dl class="terms"><dt>Where it appears</dt><dd>${esc(ehs.where)}</dd><dt>Now or later</dt><dd>${esc(ehs.when)}</dd><dt>Small task</dt><dd>${esc(ehs.task)}</dd><dt>Evidence you understood</dt><dd>${esc(ehs.evidence)}</dd></dl>${ehs.indirect ? `<p class="small muted">This connection is indirect.</p>` : ""}`, false) : ""}
+        ${step(8, "Previous research", (L.research || []).length ? L.research.map((r) => { const s = RS.SOURCES.find((x) => x.id === r.id); return `<div class="research"><p><b>${s ? link(s.url, r.title || s.t) : esc(r.title)}</b> <span class="pill">${esc(r.status || "reference verified")}</span></p>${r.tried ? `<p class="small"><b>What they tried:</b> ${esc(r.tried)}</p>` : ""}${r.worked ? `<p class="small"><b>What worked:</b> ${esc(r.worked)}</p>` : ""}${r.limitation ? `<p class="small"><b>Documented limitation:</b> ${esc(r.limitation)}</p>` : ""}<p class="small"><b>For your experiment:</b> ${esc(r.implication)}</p></div>`; }).join("") : `<p class="small muted">No directly related verified study is stored for this block, so none is shown rather than inventing one.</p>`, false)}
+        ${step(9, "Practice and feedback", exerciseHtml(m, b, L, "guided") + (L.fresh ? (exerciseDone(t, "guided") ? exerciseHtml(m, b, L, "fresh") : `<p class="small muted">A fresh problem to solve on your own unlocks after the guided exercise.</p>`) : ""), true)}
         ${tutorHtml(m, b, L)}
-        ${step(9, "Recall and save your place", `${(L.recall || []).map((r, i) => `<p><b>${esc(r.q)}</b> ${t && (t.revealed || {})["r" + i] ? `<span class="reveal-inline">${esc(r.a)}</span>` : `<button type="button" class="btn sm" data-act="reveal" data-m="${esc(m.id)}" data-b="${esc(b.id)}" data-k="r${i}">Check</button>`}</p>`).join("")}${finishForm(m, b, L)}`, true)}`;
+        ${step(10, "Recall and save your place", `${(L.recall || []).map((r, i) => `<p><b>${esc(r.q)}</b> ${t && (t.revealed || {})["r" + i] ? `<span class="reveal-inline">${esc(r.a)}</span>` : `<button type="button" class="btn sm" data-act="reveal" data-m="${esc(m.id)}" data-b="${esc(b.id)}" data-k="r${i}">Check</button>`}</p>`).join("")}${finishForm(m, b, L)}`, true)}`;
     }
     function exerciseHtml(m, b, L, ex) {
       const E = L[ex];
@@ -1199,8 +1271,11 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
       const busy = ui.busy === `mark:${m.id}:${b.id}:${ex}`;
       const clar = ((t || {}).clarify || {})[ex];
       const VERD = { correct: ["Correct", "good"], partial: ["Partly right", "warn"], incorrect: ["Not yet", "bad"], ambiguous: ["Needs a clarification", ""], undefined: ["Saved, not marked", ""] };
-      const att = (a) => `<div class="attempt ${a.verdict || "pending"}"><p>${pill(VERD[a.verdict] ? VERD[a.verdict][0] : "Saved, not marked", VERD[a.verdict] ? VERD[a.verdict][1] : "")} ${a.independent ? pill("Independent", "good") : a.hintsUsed || a.solutionSeen ? pill("With help", "") : ""} <span class="muted small">${esc(fmt(a.d))}${a.by ? " · marked by " + esc(a.by) : ""}</span></p>
-          <p class="small"><b>Your answer:</b> ${esc(a.answer)}</p>${(a.right || []).length ? `<ul class="fb">${a.right.map((x) => `<li class="ok">✓ ${esc(x)}</li>`).join("")}</ul>` : ""}${a.mistake ? `<p class="small fix">↻ ${esc(a.mistake)}</p>` : ""}${a.feedback && a.verdict === "correct" ? `<p class="small">${esc(a.feedback)}</p>` : ""}${a.retry && a.verdict !== "correct" ? `<p class="small"><b>Retry:</b> ${esc(a.retry)}</p>` : ""}${a.clarify && a.verdict === "ambiguous" ? `<p class="small"><b>Question:</b> ${esc(a.clarify)}</p>` : ""}${a.note ? `<p class="small muted">${esc(a.note)}</p>` : ""}</div>`;
+      const known = (x) => Object.values(R().phrases || {}).some((p) => p && !p.deleted && String(p.original).trim().toLowerCase() === String(x).trim().toLowerCase());
+      const att = (a) => `<div class="attempt ${a.verdict || "pending"}${ui.flash === a.id ? " fresh" : ""}" role="status"><p>${a.n ? `<b class="small">Attempt ${a.n}</b> ` : ""}${pill(VERD[a.verdict] ? VERD[a.verdict][0] : "Saved, not marked", VERD[a.verdict] ? VERD[a.verdict][1] : "")} ${a.independent ? pill("Independent", "good") : a.hintsUsed || a.solutionSeen ? pill("With help", "") : ""} <span class="muted small">${ui.flash === a.id ? "just now" : esc(fmt(a.d))}${a.by ? " · marked by " + esc(a.by) : ""}</span></p>
+          ${a.same && ui.flash === a.id ? `<p class="small"><b>Same result as your previous attempt.</b> ${a.verdict === "ambiguous" ? "Read “What this question is asking” below, or use a hint." : "Look at the correction below and change that one step."}</p>` : ""}
+          <p class="small"><b>Your answer:</b> ${esc(a.answer)}</p>${(a.right || []).length ? `<ul class="fb">${a.right.map((x) => `<li class="ok">✓ ${esc(x)}</li>`).join("")}</ul>` : ""}${a.mistake ? `<p class="small fix">↻ ${esc(a.mistake)}</p>` : ""}${a.feedback && a.verdict === "correct" ? `<p class="small">${esc(a.feedback)}</p>` : ""}${a.retry && a.verdict !== "correct" ? `<p class="small"><b>Retry:</b> ${esc(a.retry)}</p>` : ""}${a.clarify && a.verdict === "ambiguous" ? `<p class="small"><b>${a.escalated ? "What this question is asking:" : "Question:"}</b> ${esc(a.clarify)}</p>` : ""}
+          ${a.phrase ? (known(a.phrase.original) ? `<p class="small">“<span lang="ig">${esc(a.phrase.original)}</span>” is already in your phrases.</p>` : `<div class="phrase-offer small"><span>This looks like an Ẹhugbo phrase: “<b lang="ig">${esc(a.phrase.original)}</b>”${a.phrase.meaning ? ` (${esc(a.phrase.meaning)})` : ""}. Save it so it isn't lost.</span> <button type="button" class="btn sm" data-act="save-as-phrase" data-o="${esc(a.phrase.original)}" data-me="${esc(a.phrase.meaning)}" data-c="${esc(a.phrase.context)}">Save to my phrases</button></div>`) : ""}${a.note ? `<p class="small muted">${esc(a.note)}</p>` : ""}</div>`;
       return `<div class="exercise" id="ex-${ex}"><p class="eyebrow">${ex === "guided" ? "Guided exercise" : "Fresh problem: on your own"}</p><p class="q">${esc(E.q)}</p>
         <label class="field"><span>Your answer (saved as you type; reasoning, numbers, code or pasted output)</span><textarea rows="4" data-tdraft="${esc(m.id)}|${esc(b.id)}|${ex}" placeholder="Write your working">${esc(((t || {}).draft || {})[ex] || "")}</textarea></label>
         ${clar ? `<label class="field"><span>${esc(clar)}</span><input data-tclar="${esc(m.id)}|${esc(b.id)}|${ex}" value="${esc(((t || {}).clarifyAns || {})[ex] || "")}"></label>` : ""}
@@ -1240,7 +1315,10 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
       const mis = ((t || {}).misconceptions || []).slice(-1)[0];
       const contribs = (R().contributions || []).filter((c) => conceptsOfBlock(m, b).includes(c.concept));
       const bl = blocksOf(m); const nextB = bl[bl.findIndex((x) => x.id === b.id) + 1];
-      return `<form class="fields finish" id="finish-form" data-m="${esc(m.id)}" data-b="${esc(b.id)}">
+      const sv = ui.saved && ui.saved.key === tkey(m.id, b.id) ? ui.saved : null;
+      return `${sv ? `<div class="saved-note" role="status"><p><b>✓ Session saved at ${esc(sv.at)} (Lagos time)</b>: ${sv.mins} min, counted once for ${esc(sv.progText)}.${sv.done ? " This block is marked done." : ""} It shows on Today (“Where you stopped”) and in Progress.</p>
+          ${sv.nextId ? `<div class="actions"><button type="button" class="btn primary sm" data-act="open-lesson" data-m="${esc(m.id)}" data-b="${esc(sv.nextId)}">Go to ${esc(sv.nextLabel)} →</button><button type="button" class="btn sm ghost" data-tab="today">Back to Today</button></div>` : `<div class="actions"><button type="button" class="btn sm ghost" data-tab="today">Back to Today</button></div>`}</div>` : ""}
+      <form class="fields finish" id="finish-form" data-m="${esc(m.id)}" data-b="${esc(b.id)}">
         <label class="field"><span>Time actually spent (min)</span><input name="mins" type="number" min="5" max="600" step="5" value="${visitMins}" inputmode="numeric"></label>
         <label class="field wide"><span>Next step</span><input name="next" value="${esc(next)}"></label>
         <label class="field wide"><span>Misconception to remember (optional)</span><input name="mis" value="${esc(mis ? mis.text.slice(0, 200) : "")}"></label>
@@ -1368,6 +1446,13 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
         case "reveal": { const td = tdoc(m.id, b.id, true); td.revealed = Object.assign({}, td.revealed, { [ds.k]: today() }); saveT(m.id, b.id); rerender(); return true; }
         case "check": if (m && b) checkAnswer(m, b, ds.ex); return true;
         case "hint": { const td = tdoc(m.id, b.id, true); td.hints = Object.assign({}, td.hints, { [ds.ex]: ((td.hints || {})[ds.ex] || 0) + 1 }); saveT(m.id, b.id); rerender(); return true; }
+        case "page-img": {
+          const v = verRec(m); const key = `${v.fileId}:${ds.n}`;
+          ui.busy = "img:" + key; rerender();
+          renderPageImage(m, Number(ds.n)).then((blob) => { pageImgs[key] = URL.createObjectURL(blob); }).catch((e) => showToast(String(e && e.message || "Couldn't draw this page here."))).finally(() => { ui.busy = null; rerender(); });
+          return true;
+        }
+        case "save-as-phrase": ctx.openDrawer("phrase", "new", { original: ds.o, meaning: ds.me || "", context: ds.c || "", provenance: `Entered by you in a lesson exercise (${today()})`, kind: "teaching", review: "unreviewed", permission: "private" }); return true;
         case "ask-solution": ui.confirm = `sol:${ds.m}:${ds.b}:${ds.ex}`; rerender(); return true;
         case "solution": { const td = tdoc(m.id, b.id, true); td.solution = Object.assign({}, td.solution, { [ds.ex]: today() }); ui.confirm = null; saveT(m.id, b.id); rerender(); return true; }
         case "ask": if (m && b) ask(m, b, ds.k, ""); return true;
@@ -1417,6 +1502,12 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
       if (ds.course) { CO()[ds.course] = ds.course === "manualWeek" ? Number(t.value) : t.value; if (ds.course === "manualWeek") CO().manualSetOn = today(); Store.save("course"); rerender(); return true; }
       if (ds.weekStatus) { CO().weekStatus = Object.assign({}, CO().weekStatus, { [ds.weekStatus]: t.value }); if (!t.value) delete CO().weekStatus[ds.weekStatus]; Store.save("course"); return true; }
       if (ds.mfield) { const [mid, k] = ds.mfield.split(":"); const m = M()[mid]; m[k] = k === "courseWeek" ? (t.value ? Number(t.value) : null) : t.value; saveM(mid); rerender(); return true; }
+      if (ds.brange) {
+        const [mid, bid, k] = ds.brange.split("|"); const m = M()[mid]; const b = blockOf(m, bid);
+        const cur = rangeOf(m, b); const n = Math.max(1, Number(t.value) || cur[k]);
+        const nr = Object.assign({}, cur, { [k]: n }); if (nr.to < nr.from) nr.to = nr.from;
+        m.blockPages = Object.assign({}, m.blockPages, { [bid]: nr }); saveM(mid); rerender(); return true;
+      }
       if (ds.mday) { const [mid, d] = ds.mday.split(":"); const m = M()[mid]; m.studyDays = Object.assign({}, m.studyDays, { [d]: t.value }); m.datesSuggested = false; saveM(mid); rerender(); return true; }
       if (ds.pageImage) {
         const [mid, n] = ds.pageImage.split(":");
@@ -1463,7 +1554,12 @@ Answer the learner's message in at most 150 words. Mark anything not in the sour
         const goNext = e && e.submitter && e.submitter.value === "next";
         if (f.elements.done.checked && nx) P().resume = { material: m.id, block: nx.id };
         ctx.saveProgress();
-        ui.toast = `Session saved: ${Math.max(5, Number(val("mins")) || b.mins)} min, counted once${programmes.length > 1 ? " (both programmes)" : ""}.`;
+        const savedMins = Math.max(5, Number(val("mins")) || b.mins);
+        const zt = zoned(new Date(), TZ);
+        ui.saved = { key: tkey(m.id, b.id), at: `${zt.hour}:${zt.minute}`, mins: savedMins, done: f.elements.done.checked,
+          progText: programmes.length > 1 ? "the Unicorn course and your personal programme" : programmes[0] === "unicorn" ? "the Unicorn course" : "your personal programme",
+          nextId: nx ? nx.id : "", nextLabel: nx ? `${blockLabel(m, nx)}: ${nx.title}` : "" };
+        ui.toast = `Session saved: ${savedMins} min, counted once${programmes.length > 1 ? " (both programmes)" : ""}.`;
         if (goNext && nx) { ui.visit = null; openLesson(m.id, nx.id); } else rerender();
         return true;
       }

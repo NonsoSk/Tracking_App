@@ -155,7 +155,7 @@ async function upload(page, file, fields) {
     ok(big < 250, "a short handout gets a short estimate (" + big + " min)");
     await click(page, `[data-act="open-lesson"][data-m="${m.id}"][data-b="d1b1"]`); await page.waitForTimeout(300);
     t = await txt(page);
-    ok(/From the material · PDF page 1/.test(t) && /PDF pp\. 1/.test(t), "lesson cites the correct PDF pages", t.slice(0, 400));
+    ok(/PDF page 1/.test(t) && /PDF pp\. 1/.test(t) && /Supervised learning uses labelled examples/.test(t), "lesson shows and cites the correct PDF pages", t.slice(0, 400));
     ok(/Live tutor unavailable: this copy runs outside Claude/.test(t), "local mode explains exactly why the live tutor is unavailable");
     savedState = await page.evaluate(() => localStorage.getItem("ehugbo-planner-v2"));
     // J3: revised copy keeps notes and attempts, flags affected lessons
@@ -336,6 +336,58 @@ async function upload(page, file, fields) {
     ok(/Pending exercise ?Different stored data: F 3 s greeting/.test(await txt(page)), "phone: resume now points at the fresh problem");
     await page.screenshot({ path: path.join(OUT, "phone-today.png") });
     ok(page.errors.length === 0, "no errors on phone", page.errors.join(" | "));
+    await ctx.close();
+  }
+
+  // ---- Material first; visible checking; phrases kept; save confirmation (user feedback, 8 Dec) ----
+  {
+    const { ctx, page } = await newPage(browser, { at: "2026-12-08T09:00:00+01:00" });
+    await page.evaluate(() => window.__planner.learn.openLesson("skl-supervised", "d1b1")); await page.waitForTimeout(300);
+    const order = await page.$$eval(".step > summary", (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+    ok(/Read the material/.test(order[0]) && /Outcome/.test(order[1]), "lesson starts with “Read the material”, before any explanation", order.slice(0, 3).join(" | "));
+    ok(/source PDF for this material isn't attached yet/.test(await txt(page, ".step")) && !!(await page.$('.step [data-act="attach-source"]')), "without the PDF it says so and offers Attach source PDF");
+    // repeated unclear answers: guidance instead of the same question; phrase offered
+    await page.fill('[data-tdraft="skl-supervised|d1b1|guided"]', "Egole bu ihe obu");
+    await click(page, '[data-act="check"][data-ex="guided"]'); await page.waitForTimeout(250);
+    ok(/Attempt 1/.test(await txt(page, "#ex-guided")) && /Checked \(attempt 1\)/.test(await txt(page, "#toast")), "each check shows its attempt number and a confirmation");
+    await page.fill('[data-tclar="skl-supervised|d1b1|guided"]', "bia n'ibie");
+    await page.waitForTimeout(500);
+    await click(page, '[data-act="check"][data-ex="guided"]'); await page.waitForTimeout(250);
+    let t = await txt(page, "#ex-guided");
+    ok(/Attempt 2/.test(t) && /What this question is asking/.test(t) && /intent label/.test(t), "a second unclear answer explains what the question asks", t.slice(-500));
+    ok(/This looks like an Ẹhugbo phrase: “bia n'ibie”/.test(t), "the Ẹhugbo phrase typed into the answer is offered for saving");
+    await click(page, '[data-act="save-as-phrase"]'); await page.waitForTimeout(200);
+    ok((await page.inputValue('#phrase-form [name=original]')) === "bia n'ibie", "phrase form opens pre-filled, spelling preserved");
+    await page.evaluate(() => document.querySelector("#phrase-form button[type=submit]").click()); await page.waitForTimeout(250);
+    let st = await stored(page);
+    ok(Object.values(st.research.phrases).some((p) => p.original === "bia n'ibie" && p.review === "unreviewed" && p.permission === "private"), "saved as an unreviewed, private phrase");
+    // a row-shaped answer (in the fresh problem, unlocked after the guided one is reviewed)
+    await click(page, '[data-act="ask-solution"][data-ex="guided"]'); await page.waitForTimeout(100);
+    await click(page, '[data-act="solution"][data-ex="guided"]'); await page.waitForTimeout(200);
+    await page.fill('[data-tdraft="skl-supervised|d1b1|fresh"]', '2. imeri ega la | meaning: "How are you" | Informal check-in');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const b = document.querySelector('[data-act="check"][data-ex="fresh"]'); if (b) b.click(); }); await page.waitForTimeout(250);
+    t = await txt(page, "#ex-fresh");
+    ok(/This looks like an Ẹhugbo phrase: “imeri ega la” \(How are you\)/.test(t), "a phrase row in an answer is recognised (original and meaning)", t.slice(-300));
+    // save session: visible confirmation in the lesson
+    await page.fill("#finish-form [name=mins]", "35");
+    await page.evaluate(() => document.querySelector("#finish-form button[type=submit]").click()); await page.waitForTimeout(250);
+    t = await txt(page, ".saved-note");
+    ok(/Session saved at \d{2}:\d{2} \(Lagos time\)/.test(t) && /35 min, counted once/.test(t), "saving a session shows a clear confirmation in the lesson", t);
+    // attach a PDF to the seed: the block's pages are shown in full, and as images on request
+    await click(page, '.step [data-act="attach-source"]'); await page.waitForTimeout(150);
+    await page.setInputFiles("#addmat-file", f1);
+    await page.evaluate(() => document.querySelector("#addmat-form button[type=submit]").click());
+    await page.waitForFunction(() => !document.querySelector("#addmat-form"), null, { timeout: 15000 }); await page.waitForTimeout(400);
+    await page.evaluate(() => window.__planner.learn.openLesson("skl-supervised", "d1b1")); await page.waitForTimeout(600);
+    t = await txt(page, ".step");
+    ok(/PDF page 1/.test(t) && /Supervised learning uses labelled examples\. Features are inputs and the label is the target\./.test(t) && /PDF page 6/.test(t), "the block's pages (estimated range 1–6) are shown in full, word for word", t.slice(0, 300));
+    await page.fill('[data-brange="skl-supervised|d1b1|to"]', "2"); await page.dispatchEvent('[data-brange="skl-supervised|d1b1|to"]', "change"); await page.waitForTimeout(300);
+    t = await txt(page, ".step");
+    ok(/PDF page 2/.test(t) && !/PDF page 3 /.test(t) && /\(your edit\)/.test(t), "the page range can be corrected and is remembered");
+    await click(page, '[data-act="page-img"][data-n="1"]'); await page.waitForTimeout(1500);
+    ok(await page.evaluate(() => { const i = document.querySelector(".page-img"); return !!i && i.naturalWidth > 100; }), "a page can be shown exactly as it looks (rendered image)");
+    ok(page.errors.length === 0, "no errors", page.errors.join(" | "));
     await ctx.close();
   }
 
